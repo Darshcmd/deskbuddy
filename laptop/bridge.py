@@ -496,6 +496,37 @@ class Typing:
                     "idle": round(now - self.last, 1)}
 
 
+# ---------------------------------------------------------------- the pet: what Claude Code is doing
+
+class Pet:
+    """Each session's last word from its hooks: working, ask (it needs you) or done. Nothing runs in between."""
+    KEEP = {"ask": 2 * 3600, "working": 30 * 60, "done": 15 * 60}  # seconds; the first one present is what the pet shows
+
+    def __init__(self):
+        self.lock, self.sessions = threading.Lock(), {}  # id -> (state, since, last hook)
+
+    def tell(self, session, state):
+        now = time.time()
+        with self.lock:
+            was = self.sessions.get(session)
+            if state in self.KEEP:
+                self.sessions[session] = (state, was[1] if was and was[0] == state else now, now)
+
+    def seen(self):
+        with self.lock:
+            self.sessions = {k: v for k, v in self.sessions.items() if v[0] != "done"}
+
+    def snapshot(self):
+        now = time.time()
+        with self.lock:
+            self.sessions = {k: v for k, v in self.sessions.items() if now - v[2] < self.KEEP[v[0]]}
+            for state in self.KEEP:
+                since = [v[1] for v in self.sessions.values() if v[0] == state]
+                if since:
+                    return {"state": state, "n": len(since), "for": round(now - min(since))}
+        return None
+
+
 # ---------------------------------------------------------------- stats
 
 class Stats:
@@ -537,7 +568,7 @@ class Stats:
 class Visualizer:
     """Captures what the laptop is playing (the default sink's monitor) and turns it into
     BARS levels 0-100, about 25 times a second. Runs only while a phone is watching."""
-    RATE, N, BARS = 22050, 1024, 40
+    RATE, N, BARS = 22050, 2048, 40
 
     def __init__(self):
         self.lock = threading.Condition()
@@ -546,14 +577,13 @@ class Visualizer:
         self.window = [0.5 - 0.5 * __import__("math").cos(2 * 3.141592653589793 * i / (n - 1)) for i in range(n)]
         import cmath
         self.twiddle = [cmath.exp(-2j * cmath.pi * k / n) for k in range(n // 2)]
-        self.rev = [int(f"{i:010b}"[::-1], 2) for i in range(n)]
-        # log-spaced bands 50 Hz .. 10 kHz, at least one FFT bin each
+        self.rev = [int(f"{i:0{n.bit_length() - 1}b}"[::-1], 2) for i in range(n)]
+        # log-spaced bands 50 Hz .. 10 kHz; one narrower than an FFT bin is read between two bins, so no two bass bars are twins
         edges = [50 * (10000 / 50) ** (i / self.BARS) for i in range(self.BARS + 1)]
         hz_per_bin = self.RATE / n
         self.bands = []
         for lo, hi in zip(edges, edges[1:]):
-            a = max(1, int(lo / hz_per_bin))
-            self.bands.append((a, max(a + 1, int(hi / hz_per_bin))))
+            self.bands.append((lo / hz_per_bin, hi / hz_per_bin))
         self.peak = 1.0
         self.quick = platforms.spectrum(n)
 
@@ -569,6 +599,14 @@ class Visualizer:
                     a[start + k], a[start + k + half] = u + t, u - t
             size *= 2
         return a
+
+    @staticmethod
+    def level(mags, lo, hi):
+        """The loudest point between bins lo and hi, which are fractions."""
+        def at(p):
+            i = int(p)
+            return mags[i] + (mags[i + 1] - mags[i]) * (p - i)
+        return max(at(lo), at(hi), *mags[int(lo) + 1:int(hi) + 1])
 
     def run(self):
         import array
@@ -599,7 +637,7 @@ class Visualizer:
                     buf = (buf + [s / 32768 for s in samples])[-self.N:]
                     x = [v * w for v, w in zip(buf, self.window)]
                     mags = self.quick(x) if self.quick else [abs(c) for c in self.fft(x)[:self.N // 2]]
-                    levels = [max(mags[a:b]) * (1 + i / 12) for i, (a, b) in enumerate(self.bands)]  # tilt up the highs
+                    levels = [self.level(mags, a, b) / 2 * (1 + i / 12) for i, (a, b) in enumerate(self.bands)]  # tilt up the highs
                     top = max(levels)
                     # auto sensitivity like cava: follow loud parts quickly, quiet parts slowly
                     self.peak = max(top, self.peak * 0.995, 0.5)
@@ -1170,7 +1208,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "ip": q.get("pip", "") if re.fullmatch(r"[\d.]{7,15}", q.get("pip", "")) else None}
                                    if q.get("ssid") else None))  # the phone's own Wi-Fi: names and numbers only
             return self.send_json(dict(stats.snapshot(q.get("who") != "phone" or q.get("screen") == "2"), **typing.snapshot(), settingsRev=settings.rev, skinsRev=skins.rev,
-                                       attention=attention.pending(), remote=remote.pending(), caps=platforms.caps(),
+                                       attention=attention.pending(), pet=pet.snapshot(), remote=remote.pending(), caps=platforms.caps(),
                                        update=updater.available()))  # a newer version's tag, or ""
         if url.path == "/update":  # the dashboard's Updates card (updates.py)
             if not self.dashboard_only(reading=True):
@@ -1432,11 +1470,15 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/second-screen/start", "/second-screen/stop"):  # from the tablet's page or the dashboard
             error = second_screen.start() if url.path.endswith("start") else second_screen.stop()
             return self.send_json({"ok": not error, "error": error, "message": usb.SecondScreen.ERRORS.get(error, "")}, 409 if error else 200)
+        if url.path == "/agent/seen":  # you tapped the pet
+            pet.seen()
+            return self.send_json({"ok": True})
         if url.path == "/agent":  # an AI agent is working, or stopped (attention.py from the agent's hooks)
             a = self.read_json()
             if a is None:
                 return self.send_json({"error": "expected a JSON object"}, 400)
             session = a.get("session")
+            pet.tell(session[:64] if isinstance(session, str) else "", a.get("state"))
             typing.agent(bool(a.get("working")) and settings.get()["claudeTypeAlong"],
                          session[:64] if isinstance(session, str) else "")
             return self.send_json({"ok": True})
@@ -1657,6 +1699,7 @@ visualizer = Visualizer()
 gaze = Gaze()
 skins = Skins()  # before settings: loading them checks phonesDefault against the installed skins
 settings = Settings()
+pet = Pet()
 phone = {}  # what the buddy said about itself on its last /stats poll
 apps = Apps()
 attention = Attention()

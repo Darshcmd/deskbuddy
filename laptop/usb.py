@@ -269,10 +269,19 @@ class SecondScreen:
         self.links, self.link = links, links[0]
         self.lock, self.active, self.relay, self.last_ok = threading.Lock(), False, None, 0.0
 
+    def home(self):
+        """Nothing is streaming: don't leave the tablet on BetterCast's own page."""
+        if self.link.here() and self.link.receiver_in_front() and not self.streaming():
+            self.link.launch("deskbuddy")
+
     def loop(self):
+        fresh = True  # a session the last bridge left behind when it stopped
         while True:
             time.sleep(3)
             try:
+                if fresh and self.link.here() and not self.active and not self.lock.locked():
+                    fresh = False
+                    self.home()
                 self.watch()
             except Exception as e:  # a bad answer from the tablet must not end the watch
                 print("second screen:", type(e).__name__, e, flush=True)
@@ -288,6 +297,7 @@ class SecondScreen:
         elif time.monotonic() - self.last_ok > 15:
             self.active = False
             self.drop_relay()
+            self.home()
 
     def resume(self):
         """The tablet came back: pick up a session it interrupted less than a minute ago (watch tries again until then)."""
@@ -333,6 +343,8 @@ class SecondScreen:
             if error:
                 self.drop_relay()
                 self.link.unforward()  # what tells watch to try again
+                if not resuming:
+                    self.home()
             else:
                 self.last_ok = time.monotonic()
             print(f"second screen: {error or 'on'} ({self.link.name})", flush=True)

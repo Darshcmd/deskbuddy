@@ -215,7 +215,7 @@ if let i = CommandLine.arguments.firstIndex(of: "--bluetooth"), CommandLine.argu
 final class Ear {
     let local: NWConnection, rate: Double
     var tap = AudioObjectID(0), device = AudioObjectID(0), proc: AudioDeviceIOProcID?
-    var sum: Float = 0, count = 0, phase = 0.0, waiting = 0
+    var sum: Float = 0, count = 0, phase = 0.0, waiting = 0, ready = [Int16]()
 
     init(port: UInt16, rate: Double) {
         local = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
@@ -242,16 +242,18 @@ final class Ear {
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             guard let b = buffers.first, let raw = b.mData, self.waiting < 20 else { return }  // 32-bit floats, always, from a tap
             let x = raw.assumingMemoryBound(to: Float.self), ch = max(1, Int(b.mNumberChannels)), n = Int(b.mDataByteSize) / 4 / ch
-            var out = [Int16]()
             for i in 0..<n {
                 for c in 0..<ch { self.sum += x[i * ch + c] / Float(ch) }
                 self.count += 1; self.phase += step
                 if self.phase >= 1 {
                     self.phase -= 1
-                    out.append(Int16(max(-1, min(1, self.sum / Float(self.count))) * 32767))
+                    self.ready.append(Int16(max(-1, min(1, self.sum / Float(self.count))) * 32767))
                     self.sum = 0; self.count = 0
                 }
             }
+            guard self.ready.count >= Int(self.rate) / 25 else { return }  // 25 parcels a second, as many as the bridge looks at
+            let out = self.ready
+            self.ready.removeAll(keepingCapacity: true)
             self.waiting += 1
             self.local.send(content: out.withUnsafeBytes { Data($0) }, completion: .contentProcessed { e in
                 if e != nil { self.stop() }
@@ -259,6 +261,9 @@ final class Ear {
             })
         }
         guard ok == noErr, AudioDeviceStart(device, proc) == noErr else { stop(); return }
+        // headphones, HDMI, AirPods: another output can have another rate, so begin again (the bridge calls back in a second)
+        var out = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &out, .main) { _, _ in self.stop() }
     }
 
     func stop() {

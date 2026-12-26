@@ -69,13 +69,13 @@ for name, active, expected_kind in (("PermissionRequest", False, "ask"), ("Stop"
     with (patch.object(sys, "argv", ["attention.py", "codex"]),
           patch.object(sys, "stdin", StringIO(payload)),
           patch.object(sys, "stdout", new_callable=StringIO) as output,
-          patch.object(attention.urllib.request, "urlopen") as send):
+          patch.object(attention, "post") as send):
         attention.main()
     check(f"Codex {name} active={active} returns no decision", json.loads(output.getvalue()) == {})
     if expected_kind is None:
         check(f"Codex {name} active={active} sends no alert", not send.called)
     else:
-        body = json.loads(send.call_args.args[0].data)
+        body = send.call_args.args[1]
         check(f"Codex {name} sends a generic alert", body == {
             "source": "Codex", "kind": expected_kind, "project": "",
             "text": "needs your approval" if name == "PermissionRequest" else "finished, waiting for you",
@@ -121,9 +121,9 @@ hooks.install("claude-code")
 check("install after remove adds both events", hooks.status("claude-code")["installed"])
 check("install adds the working hooks (Chip types along)", hooks.status("claude-code")["current"] and all(
     len(hooks._chip_entries(load("claude-code")["hooks"].get(e), "claude-code")) == 1
-    for e in ("UserPromptSubmit", "PreToolUse", "PostToolUse")))
+    for e in ("UserPromptSubmit", "PostToolUse")))
 data = load("claude-code")
-for e in ("UserPromptSubmit", "PreToolUse", "PostToolUse"):
+for e in ("UserPromptSubmit", "PostToolUse"):
     data["hooks"][e] = [g for g in data["hooks"][e] if not hooks._chip_entries([g], "claude-code")] or None
     if data["hooks"][e] is None:
         del data["hooks"][e]
@@ -145,12 +145,12 @@ def run_attention(agent, hook):
 for ev in ("UserPromptSubmit", "PreToolUse", "PostToolUse"):
     sent = run_attention("claude-code", {"hook_event_name": ev, "cwd": "/w/proj", "prompt": "secret", "session_id": "s1"})
     check(f"Claude Code {ev} only says it is working, for its session",
-          sent == [("agent", {"working": True, "session": "s1"})], sent)
+          sent == [("agent", {"working": True, "session": "s1", "state": "working"})], sent)
 sent = run_attention("claude-code", {"hook_event_name": "Stop", "cwd": "/w/proj", "session_id": "s1"})
 check("Claude Code Stop ends working for its session, then alerts", [u for u, _ in sent] == ["agent", "attention"]
-      and sent[0][1] == {"working": False, "session": "s1"} and sent[1][1]["kind"] == "done", sent)
+      and sent[0][1] == {"working": False, "session": "s1", "state": "done"} and sent[1][1]["kind"] == "done", sent)
 sent = run_attention("claude-code", {"hook_event_name": "PreToolUse"})
-check("a hook without a session id still works (shared session)", sent == [("agent", {"working": True, "session": ""})], sent)
+check("a hook without a session id still works (shared session)", sent == [("agent", {"working": True, "session": "", "state": "working"})], sent)
 sent = run_attention("codex", {"hook_event_name": "Stop"})
 check("Codex hooks never touch working", all(u != "agent" for u, _ in sent), sent)
 
@@ -213,6 +213,22 @@ with patch.object(bridge.time, "time", lambda: clock[0]):
     t.agent(True, "x")
     t.clear_agents()
     check("switching type-along off ends it at once", not t.snapshot().get("agent"), t.snapshot())
+
+from bridge import Pet  # noqa: E402
+pet = Pet()
+check("no session, no pet", pet.snapshot() is None)
+pet.tell("a", "working"), pet.tell("b", "working")
+check("two at work", (pet.snapshot()["state"], pet.snapshot()["n"]) == ("working", 2), pet.snapshot())
+pet.tell("a", "done")
+check("one still works: working", pet.snapshot()["state"] == "working")
+pet.tell("b", "ask")
+check("one that needs you comes first", (pet.snapshot()["state"], pet.snapshot()["n"]) == ("ask", 1))
+pet.tell("b", "working"), pet.tell("b", "done"), pet.tell("b", "")
+check("an idle notice doesn't undo done", (pet.snapshot()["state"], pet.snapshot()["n"]) == ("done", 2))
+pet.seen()
+check("tapped: gone", pet.snapshot() is None)
+pet.sessions["c"] = ("working", 0, 0)
+check("a session gone quiet is forgotten", pet.snapshot() is None)
 
 print("\nFAILED: " + ", ".join(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)

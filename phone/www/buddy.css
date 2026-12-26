@@ -213,7 +213,7 @@ circle.fg { fill: none; stroke: var(--good); stroke-width: 7; stroke-linecap: ro
 #s-viz { background: #000; }
 #viz { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
 .viz-info { position: absolute; left: 4vmin; top: 3vmin; display: flex; flex-direction: column; gap: .6vmin; pointer-events: none; }
-.viz-info span { font-size: 2.8vmin; color: #36505f; }
+.viz-info span { font-size: 4.6vmin; color: #7cc8ff; }
 .viz-wait { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: none; align-items: center; justify-content: center; color: var(--muted); font-size: 4.6vmin; pointer-events: none; }
 #app.viz-idle .viz-wait { display: flex; }
 
@@ -648,3 +648,20 @@ circle.fg { fill: none; stroke: var(--good); stroke-width: 7; stroke-linecap: ro
 }
 .song { margin-bottom: 2vmin; }
 @media (orientation: portrait) { #open-viz { margin-top: 2vmin; } }
+#dots[hidden] { display: none; }
+/* the other pages stay painted, unseen, so changing page never starts with a hiccup */
+.screen { visibility: visible; pointer-events: none; will-change: transform, opacity; }
+.screen.active { pointer-events: auto; }
+
+/* the pet (pet.js): one sheet, two pictures a pose; it walks by a transform, so nothing else is laid out again */
+#pet { position: fixed; z-index: 16; display: flex; flex-direction: column-reverse; align-items: flex-end; padding: 0; background: none; color: var(--soft); font-size: 3.8vmin; line-height: 1.2; white-space: nowrap;
+  transform: translate(var(--walk, 0vmin), 0); }
+#pet[hidden] { display: none; }
+#pet i { display: block; width: 18vmin; height: 15.6vmin; image-rendering: pixelated; }
+#pet span:empty { display: none; }
+#pet[data-state=ask] span { color: var(--warn); }
+#pet[data-state=done] span { color: var(--good); }
+@keyframes pet { to { background-position-x: 200%; } }
+#app.night #pet { opacity: .35; }
+#app.ambient #pet { align-items: flex-start; }
+#pet.inside i { width: 15vmin; height: 13vmin; }

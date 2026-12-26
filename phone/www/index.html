@@ -130,7 +130,7 @@
   <!-- 4: audio visualizer (opened from the laptop page, not part of the swipe order) -->
   <section class="screen" id="s-viz">
     <canvas id="viz"></canvas>
-    <div class="viz-info"><span id="viz-hint">tap: change style · swipe: back</span></div>
+    <div class="viz-info"><span id="viz-hint">Bars</span></div>
     <div class="viz-wait" id="viz-wait"><span>♪ Play something on the Mac<small>Nothing moving? On the Mac, allow deskbuddy under System Settings, Privacy &amp; Security, Screen &amp; System Audio Recording.</small></span></div>
   </section>
 
@@ -160,6 +160,7 @@
   <!-- the Play panel (extras.js) -->
   <div id="play" aria-hidden="true"><nav id="play-tabs"></nav><div id="play-body"></div></div>
   <div id="lamp"></div>
+  <button id="pet" hidden aria-live="polite"><i></i><span></span></button>  <!-- pet.js -->
   <div id="ambient"></div>  <!-- desk.js -->
 
   <div id="bubble"></div>
@@ -173,6 +174,7 @@
 <script src="icons.js"></script>
 <script src="buddy.js"></script>
 <script src="desk.js"></script>
+<script src="pet.js"></script>
 <script src="extras.js"></script>
 </body>
 </html>

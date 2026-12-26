@@ -625,6 +625,8 @@
     store.set("screen", i === VIZ ? 2 : i);  // stay on this tab, even after a reload
     screens.forEach((s, k) => { s.classList.toggle("active", k === i); s.classList.toggle("left", k < i); });
     $$("#dots i").forEach((d, k) => d.classList.toggle("on", k === (i === VIZ ? 2 : i)));
+    $("#dots").hidden = i === VIZ;
+    document.dispatchEvent(new Event("buddy:screen"));
     if (i === VIZ) vizStart(); else vizStop();
     if (window.parent !== window) window.parent.postMessage({ screen: i }, location.origin);  // the dashboard's preview
     render();
@@ -708,7 +710,7 @@
       state.laptopOnline = false; state.laptop = null; state.music = false;
       refreshMood(); render();
     }
-    setTimeout(pollLaptop, !state.laptopOnline ? 6000 : app.dataset.typing === "1" ? 1000 : screenIdx === 2 ? 3000 : laptopIdle() ? 15000 : 5000);  // quicker while it types along
+    setTimeout(pollLaptop, !state.laptopOnline ? 6000 : app.dataset.typing === "1" ? 1000 : screenIdx === 2 ? 3000 : laptopIdle() && !(state.laptop && state.laptop.pet) ? 15000 : 5000);  // quicker while it types along
   }
   function onLaptop(d, wasOnline) {
     const prev = state.laptop, t = now(), alerts = prefs.laptopAlerts;
@@ -765,6 +767,7 @@
     state.music = playing;
 
     onAttention(d.attention);
+    document.dispatchEvent(new Event("buddy:stats"));  // the pet (pet.js)
     refreshMood(); render();
   }
 
@@ -1125,9 +1128,9 @@
   }
 
   // ---------------------------------------------------------------- audio visualizer (laptop sound, via the bridge)
-  const VIZ_STYLES = ["buddy", "bars", "mirror", "radial", "neon", "waves", "led", "silk"];
-  let vizStyle = store.get("vizStyle", "buddy"), vizSrc = null, vizRaf = 0, vizLast = 0, vizSound = 0;
-  let vizTarget = [], vizBars = [], vizFall = [], vizPeaks = [];
+  const VIZ_STYLES = ["bars", "mirror", "radial", "neon", "waves", "led", "silk", "buddy"];
+  let vizStyle = store.get("vizStyle", "bars"), vizSrc = null, vizRaf = 0, vizLast = 0, vizSound = 0;
+  let vizTarget = [], vizBars = [], vizFall = [], vizPeaks = [], vizHold = [], vizDrop = [], vizPace = 16, vizSlow = false, vizGrad = null;
   const canvas = $("#viz"), vctx = canvas.getContext("2d");
   if (preview.has("viz")) vizStyle = preview.get("viz");
   // Chip's eyes follow the laptop's mouse pointer (bridge /gaze, see laptop/bridge.py Gaze)
@@ -1178,6 +1181,7 @@
         if (Math.max(...vizTarget) > 4) vizSound = now();
       };
     }
+    vizName();
     if (!vizRaf) vizRaf = requestAnimationFrame(vizDraw);
   }
   function vizStop() {
@@ -1192,31 +1196,47 @@
     // ~30 fps while there's sound; just check back twice a second while it's quiet
     if (idle && vizBars.every((v) => v < 0.5)) { setTimeout(() => { if (screenIdx === VIZ && !vizRaf) vizRaf = requestAnimationFrame(vizDraw); }, 500); return; }
     vizRaf = requestAnimationFrame(vizDraw);
-    if (t - vizLast < 38) return;  // ~25 fps, the rate the laptop sends
+    // The laptop sends 25 looks a second; the bars glide between them at the screen's own rate. A tablet that can't keep up gets half of it.
+    const dt = Math.min(100, t - vizLast);
+    if (vizSlow && dt < 30) return;
     vizLast = t;
-    const W = canvas.clientWidth, H = canvas.clientHeight;
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }  // 1:1 pixels keep it cheap
+    if (!vizSlow) { vizPace += (dt - vizPace) * 0.03; if (vizPace > 26) vizSlow = true; }
+    const W = canvas.clientWidth, H = canvas.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);  // the screen's real pixels: sharp edges
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) { canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); vizGrad = null; }
+    vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const n = vizTarget.length || 40;
-    for (let i = 0; i < n; i++) {  // cava-style: jump up, fall with gravity
-      const target = idle ? 0 : vizTarget[i] || 0;
-      if (target >= (vizBars[i] || 0)) { vizBars[i] = target; vizFall[i] = 0; }
-      else { vizFall[i] = (vizFall[i] || 0) + 0.45; vizBars[i] = Math.max(target, vizBars[i] - vizFall[i]); }
-      vizPeaks[i] = Math.max(vizBars[i], (vizPeaks[i] || 0) - 0.6);
+    const k = dt / 40, rise = 1 - Math.exp(-dt / 28);
+    for (let i = 0; i < n; i++) {  // cava-style: quick up, fall with gravity; a cap waits a moment at the top, then falls too
+      const target = idle ? 0 : vizTarget[i] || 0, b = vizBars[i] || 0;
+      if (target >= b) { vizBars[i] = b + (target - b) * rise; vizFall[i] = 0; }
+      else { vizFall[i] = (vizFall[i] || 0) + 0.45 * k; vizBars[i] = Math.max(target, b - vizFall[i] * k); }
+      if (vizBars[i] >= (vizPeaks[i] || 0)) { vizPeaks[i] = vizBars[i]; vizHold[i] = 350; vizDrop[i] = 0; }
+      else if (vizHold[i] > 0) vizHold[i] -= dt;
+      else { vizDrop[i] = (vizDrop[i] || 0) + 0.12 * k; vizPeaks[i] = Math.max(vizBars[i], vizPeaks[i] - vizDrop[i] * k); }
     }
     vctx.clearRect(0, 0, W, H);
     const draw = { buddy: drawBuddy, radial: drawRadial, neon: drawNeon, waves: drawWaves, led: drawLed, silk: drawSilk }[vizStyle];
     if (draw) return draw(W, H, n, t);
     const mirror = vizStyle === "mirror", gap = W / n * 0.28, bw = W / n - gap;
     const base = mirror ? H * 0.55 : H - 6, maxH = mirror ? H * 0.42 : H * 0.8;
-    const grad = vctx.createLinearGradient(0, base, 0, base - maxH);
-    grad.addColorStop(0, "#4de8ff"); grad.addColorStop(0.6, "#9d7bff"); grad.addColorStop(1, "#ff6fb1");
-    vctx.fillStyle = grad;
+    if (!vizGrad || vizGrad.style !== vizStyle) {
+      const g = vctx.createLinearGradient(0, base, 0, base - maxH);
+      g.addColorStop(0, "#4de8ff"); g.addColorStop(0.6, "#9d7bff"); g.addColorStop(1, "#ff6fb1");
+      vizGrad = { style: vizStyle, g };
+    }
+    vctx.fillStyle = vizGrad.g;
+    // one shape for all the bars: an old tablet draws that several times faster than 80 single ones
+    vctx.beginPath();
     for (let i = 0; i < n; i++) {
       const x = i * (bw + gap) + gap / 2, h = Math.max(2, (vizBars[i] / 100) * maxH);
-      vctx.fillRect(x, base - h, bw, h);
-      if (mirror) { vctx.globalAlpha = 0.35; vctx.fillRect(x, base + 3, bw, h * 0.6); vctx.globalAlpha = 1; }
-      else vctx.fillRect(x, base - (vizPeaks[i] / 100) * maxH - 5, bw, 2);  // peak caps
+      vctx.rect(x, base - h, bw, h);
+      if (!mirror) vctx.rect(x, base - (vizPeaks[i] / 100) * maxH - 5, bw, 2);  // peak caps
     }
+    vctx.fill();
+    if (!mirror) return;
+    vctx.beginPath();
+    for (let i = 0; i < n; i++) vctx.rect(i * (bw + gap) + gap / 2, base + 3, bw, Math.max(2, (vizBars[i] / 100) * maxH) * 0.6);
+    vctx.globalAlpha = 0.35; vctx.fill(); vctx.globalAlpha = 1;
   }
   // the character on duty bounces to the bass between two banks of chunky blocks
   let vizBuddy = null, vizBuddyId = null, vizAccent = "#2ee6f2";
@@ -1257,21 +1277,24 @@
     const bass = (vizBars[0] + vizBars[1] + vizBars[2] + vizBars[3]) / 400;
     vctx.lineWidth = Math.max(2, (2 * Math.PI * r0) / (n * 2) * 0.6);
     vctx.lineCap = "round";
-    for (let i = 0; i < n * 2; i++) {  // the spectrum twice, mirrored around the circle
-      const v = vizBars[i < n ? i : 2 * n - 1 - i] / 100, ang = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2;
-      const r1 = r0 * (1 + bass * 0.15), r2 = r1 + 3 + v * len;
-      vctx.strokeStyle = `hsl(${190 + (i < n ? i : 2 * n - i) * 3.5}, 90%, 62%)`;
+    for (let c = 0; c < n; c += 2) {  // the spectrum twice, mirrored around the circle; four neighbours share a colour and one stroke
       vctx.beginPath();
-      vctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-      vctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+      for (const i of [c, c + 1, 2 * n - 1 - c, 2 * n - 2 - c]) {
+        const v = vizBars[i < n ? i : 2 * n - 1 - i] / 100, ang = (i / (n * 2)) * Math.PI * 2 - Math.PI / 2;
+        const r1 = r0 * (1 + bass * 0.15), r2 = r1 + 3 + v * len;
+        vctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+        vctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+      }
+      vctx.strokeStyle = `hsl(${190 + c * 3.5}, 90%, 62%)`;
       vctx.stroke();
     }
     // Chip's eyes in the middle, bouncing with the bass
     const ew = r0 * 0.36, eh = r0 * 0.5 * (1 - bass * 0.25), gy = cy - eh / 2 - bass * r0 * 0.15;
     vctx.fillStyle = "#4de8ff";
     for (const dx of [-r0 * 0.45, r0 * 0.45 - ew]) {
-      vctx.beginPath();
-      if (vctx.roundRect) vctx.roundRect(cx + dx + (dx < 0 ? 0 : 0), gy, ew, eh, ew * 0.3); else vctx.rect(cx + dx, gy, ew, eh);
+      const x = cx + dx, r = ew * 0.3;
+      vctx.beginPath(); vctx.moveTo(x + r, gy);  // roundRect needs a newer Chrome than the tablet's
+      vctx.arcTo(x + ew, gy, x + ew, gy + eh, r); vctx.arcTo(x + ew, gy + eh, x, gy + eh, r); vctx.arcTo(x, gy + eh, x, gy, r); vctx.arcTo(x, gy, x + ew, gy, r);
       vctx.fill();
     }
   }
@@ -1288,22 +1311,16 @@
   function drawNeon(W, H, n, t) {
     // glowing tubes: a wide faint stroke under a thin bright one (cheaper than canvas blur)
     const step = W / n, base = H * 0.78, maxH = H * 0.66, hue0 = (t / 40) % 360;
-    vctx.lineCap = "round";
-    for (const [width, alpha, light] of [[step * 0.9, 0.18, 55], [step * 0.45, 0.45, 60], [step * 0.16, 1, 85]]) {
-      vctx.lineWidth = width; vctx.globalAlpha = alpha;
+    const tubes = (from, tall, width, alpha, light) => {  // plain rectangles: old tablets are slow at strokes and at wide gradients
+      vctx.globalAlpha = alpha;
       for (let i = 0; i < n; i++) {
-        const x = i * step + step / 2, h = 4 + (vizBars[i] / 100) * maxH;
-        vctx.strokeStyle = `hsl(${(hue0 + i * 6) % 360}, 100%, ${light}%)`;
-        vctx.beginPath(); vctx.moveTo(x, base); vctx.lineTo(x, base - h); vctx.stroke();
+        const h = tall(vizBars[i] / 100);
+        vctx.fillStyle = `hsl(${(hue0 + i * 6) % 360}, 100%, ${light}%)`;
+        vctx.fillRect(i * step + (step - width) / 2, h < 0 ? from + h - width / 2 : from, width, Math.abs(h) + (h < 0 ? width : 0));
       }
-    }
-    vctx.globalAlpha = 0.18;  // reflection on a glossy floor
-    vctx.lineWidth = step * 0.45;
-    for (let i = 0; i < n; i++) {
-      const x = i * step + step / 2, h = (vizBars[i] / 100) * maxH * 0.25;
-      vctx.strokeStyle = `hsl(${(hue0 + i * 6) % 360}, 100%, 60%)`;
-      vctx.beginPath(); vctx.moveTo(x, base + 8); vctx.lineTo(x, base + 8 + h); vctx.stroke();
-    }
+    };
+    for (const [width, alpha, light] of [[step * 0.9, 0.18, 55], [step * 0.45, 0.45, 60], [step * 0.16, 1, 85]]) tubes(base, (v) => -4 - v * maxH, width, alpha, light);
+    tubes(base + 8, (v) => v * maxH * 0.25, step * 0.45, 0.18, 60);  // reflection on a glossy floor
     vctx.globalAlpha = 1;
   }
   function drawWaves(W, H, n, t) {
@@ -1324,24 +1341,35 @@
       vctx.beginPath(); smoothPath(pts); vctx.strokeStyle = `hsl(${hue}, 95%, 68%)`; vctx.lineWidth = 2.5; vctx.stroke();
     }
   }
+  let ledGrid = null;
   function drawLed(W, H, n) {
     // segmented columns like a hi-fi meter (or cava in a terminal)
     const cols = Math.min(n, 32), segs = 16, cw = W / cols, sh = (H * 0.82) / segs, top = H * 0.1;
-    for (let c = 0; c < cols; c++) {
-      const i = Math.floor((c / cols) * n), lit = Math.round((vizBars[i] / 100) * segs), peak = Math.round((vizPeaks[i] / 100) * segs);
-      for (let s = 0; s < segs; s++) {
-        const on = s < lit || s === peak - 1, f = s / segs;
-        vctx.fillStyle = on ? (f > 0.8 ? "#ff5d6c" : f > 0.55 ? "#ffd84d" : "#5dffa8") : "#0d1a14";
-        vctx.fillRect(c * cw + cw * 0.12, top + (segs - 1 - s) * sh + sh * 0.18, cw * 0.76, sh * 0.64);
+    const cell = (g, c, s) => g.rect(c * cw + cw * 0.12, top + (segs - 1 - s) * sh + sh * 0.18, cw * 0.76, sh * 0.64);
+    if (!ledGrid || ledGrid.width !== canvas.width || ledGrid.height !== canvas.height) {  // the unlit cells never change
+      ledGrid = document.createElement("canvas"); ledGrid.width = canvas.width; ledGrid.height = canvas.height;
+      const g = ledGrid.getContext("2d");
+      g.scale(canvas.width / W, canvas.height / H); g.fillStyle = "#0d1a14"; g.beginPath();
+      for (let c = 0; c < cols; c++) for (let s = 0; s < segs; s++) cell(g, c, s);
+      g.fill();
+    }
+    vctx.drawImage(ledGrid, 0, 0, W, H);
+    for (const [colour, from, to] of [["#5dffa8", 0, 9], ["#ffd84d", 9, 13], ["#ff5d6c", 13, segs]]) {  // one shape a colour
+      vctx.beginPath();
+      for (let c = 0; c < cols; c++) {
+        const i = Math.floor((c / cols) * n), lit = Math.round((vizBars[i] / 100) * segs), peak = Math.round((vizPeaks[i] / 100) * segs) - 1;
+        for (let s = from; s < to; s++) if (s < lit || s === peak) cell(vctx, c, s);
       }
+      vctx.fillStyle = colour; vctx.fill();
     }
   }
   const silkTrail = [];
-  function drawSilk(W, H, n) {
+  let silkAt = 0;
+  function drawSilk(W, H, n, t) {
     // mirrored line spectrum with fading echoes of the last few frames
-    const pts = vizBars.slice(0, n).map((v, i) => [(i / (n - 1)) * W, v]);
-    silkTrail.unshift(pts);
-    if (silkTrail.length > 6) silkTrail.pop();
+    const every = vizSlow ? 2 : 1, pts = [];
+    for (let i = 0; i < n; i += every) pts.push([(i / (n - every)) * W, every === 2 ? Math.max(vizBars[i], vizBars[i + 1]) : vizBars[i]]);
+    if (t - silkAt > 38) { silkAt = t; silkTrail.unshift(pts); while (silkTrail.length > (vizSlow ? 4 : 6)) silkTrail.pop(); } else silkTrail[0] = pts;
     const cy = H / 2, amp = H * 0.42;
     vctx.lineWidth = 2.5;
     silkTrail.forEach((p, k) => {
@@ -1354,10 +1382,11 @@
       }
     });
   }
+  const vizName = () => { $("#viz-hint").textContent = vizStyle === "led" ? "LED" : vizStyle[0].toUpperCase() + vizStyle.slice(1); };
   function cycleViz() {
     vizStyle = VIZ_STYLES[(VIZ_STYLES.indexOf(vizStyle) + 1) % VIZ_STYLES.length];
-    store.set("vizStyle", vizStyle);
-    $("#viz-hint").textContent = `style: ${vizStyle} · tap: change · swipe: back`;
+    store.set("vizStyle", vizStyle); vizSlow = false; vizPace = 16;  // each style gets its own chance at full speed
+    vizName();
   }
 
   // ---------------------------------------------------------------- drawer (apps + toggles)

@@ -1,8 +1,8 @@
 """The dashboard's "AI agents" card installs and removes Chip's hooks.
 
 Codex: hooks.json under CODEX_HOME or ~/.codex (PermissionRequest, Stop).
-Claude Code: ~/.claude/settings.json (Notification, Stop; plus UserPromptSubmit, PreToolUse, PostToolUse so Chip
-types along while it works).
+Claude Code: ~/.claude/settings.json (Notification, Stop; plus UserPromptSubmit, PostToolUse so Chip
+types along and the tablet's pet knows it works).
 Gemini CLI: ~/.gemini/settings.json (Notification, AfterAgent).
 opencode: ~/.config/opencode/plugin/deskbuddy-attention.js.
 
@@ -43,7 +43,7 @@ export const DeskbuddyAttention = async ({ directory }) => {
 AGENTS = {
     "codex": {"label": "Codex", "file": (".codex", "hooks.json"), "events": ("PermissionRequest", "Stop"), "exe": "codex"},
     "claude-code": {"label": "Claude Code", "file": (".claude", "settings.json"), "events": ("Notification", "Stop"),
-                    "working": ("UserPromptSubmit", "PreToolUse", "PostToolUse"), "exe": "claude"},
+                    "working": ("UserPromptSubmit", "PostToolUse"), "exe": "claude"},
     "gemini": {"label": "Gemini CLI", "file": (".gemini", "settings.json"), "events": ("Notification", "AfterAgent"), "exe": "gemini"},
     "opencode": {"label": "opencode", "file": (".config", "opencode", "plugin", PLUGIN_NAME), "events": (), "exe": "opencode"},
 }
