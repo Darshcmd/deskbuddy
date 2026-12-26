@@ -1,14 +1,26 @@
-"""Windows backend: PC stats (psutil), the network for the phone link, idle time and the lock state (user32), and
-typing into the focused window (SendInput). ctypes + psutil only. Imports cleanly on every OS (the ctypes structs are
+"""Windows backend: PC stats (psutil, graphics load from PDH), the network for the phone link, idle time and the lock
+state (user32), the mouse pointer for Chip's eyes, typing into the focused window (SendInput), the volume and what the
+PC plays (Core Audio). ctypes + psutil only, and winrt for what is playing. Imports cleanly on every OS (the ctypes structs are
 laid out explicitly, so their sizes can be tested anywhere); the calls themselves only work on Windows."""
+import array
+import cmath
+import contextlib
 import ctypes
+import hashlib
 import ipaddress
 import json
+import math
+import operator
 import os
 import re
 import socket
+import struct
 import sys
+import threading
 import time
+import uuid
+from ctypes import byref, c_float, c_int, c_int64, c_uint32, c_void_p
+from itertools import accumulate
 
 from . import base, psstats
 from .base import *  # noqa: F401,F403
@@ -61,8 +73,82 @@ def wifi_ssid(iface):
 # ---------------------------------------------------------------- stats (psutil, platforms/psstats.py)
 
 class Sampler(psstats.Sampler):
-    """No load average, GPU or temperatures on Windows; the disk is the system drive."""
+    """psutil plus the graphics load. No load average or temperatures on Windows; the disk is the system drive."""
     disk_root = os.environ.get("SystemDrive", "C:") + "\\"
+
+    def sample(self):
+        return dict(super().sample(), gpu=_gpu.load())
+
+
+class PDH_ITEM(ctypes.Structure):  # PDH_FMT_COUNTERVALUE_ITEM_W with a double in its union
+    _fields_ = [("name", ctypes.c_wchar_p), ("status", c_uint32), ("value", ctypes.c_double)]
+
+
+def busiest(items):
+    """The graphics load as Task Manager shows it, from (instance name, percent) per process and engine: each engine's
+    processes added up, then the busiest engine. "pid_1234_luid_0x0_0xC2F4_phys_0_eng_0_engtype_3D" names one."""
+    engines = {}
+    for name, percent in items:
+        engine = name.partition("_luid_")[2]
+        engines[engine] = engines.get(engine, 0) + percent
+    return min(100, round(max(engines.values()))) if engines else None
+
+
+class Gpu:
+    """The "GPU Engine" performance counters (Windows 10 1709+, any maker's card). Opened on the first load()."""
+    DOUBLE_NOCAP100, MORE_DATA = 0x00000200 | 0x00008000, 0x800007D2
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pdh, self.query, self.counter = None, c_void_p(), c_void_p()
+        self.at, self.last = 0, None
+
+    def load(self):
+        """0-100, or None without a graphics card (or its counters)."""
+        if not IS_WIN:
+            return None
+        with self.lock:
+            if self.pdh is None:
+                self.pdh = psstats.attempt(self.open, False)
+            if self.pdh and time.monotonic() - self.at >= 1:  # a percentage is over the time since the last look
+                self.last = psstats.attempt(self.read)
+                self.at = time.monotonic()
+            return self.last
+
+    def open(self):
+        pdh = ctypes.WinDLL("pdh")
+        for name, args in (("PdhOpenQueryW", [c_void_p, ctypes.c_size_t, c_void_p]),
+                           ("PdhAddEnglishCounterW", [c_void_p, ctypes.c_wchar_p, ctypes.c_size_t, c_void_p]),
+                           ("PdhCollectQueryData", [c_void_p]), ("PdhCloseQuery", [c_void_p]),
+                           ("PdhGetFormattedCounterArrayW", [c_void_p, c_uint32, c_void_p, c_void_p, c_void_p])):
+            fn = getattr(pdh, name)
+            fn.argtypes, fn.restype = args, c_uint32
+        if pdh.PdhOpenQueryW(None, 0, byref(self.query)):
+            return False
+        if pdh.PdhAddEnglishCounterW(self.query, r"\GPU Engine(*)\Utilization Percentage", 0, byref(self.counter)):
+            pdh.PdhCloseQuery(self.query)
+            return False
+        pdh.PdhCollectQueryData(self.query)  # the first reading only starts the clock
+        time.sleep(0.1)
+        return pdh
+
+    def read(self):
+        if self.pdh.PdhCollectQueryData(self.query):
+            return None
+        size, n, buf = c_uint32(0), c_uint32(0), None
+        for _ in range(3):  # asks for the size first; a program starting in between needs a bigger buffer
+            status = self.pdh.PdhGetFormattedCounterArrayW(self.counter, self.DOUBLE_NOCAP100, byref(size), byref(n), buf)
+            if status != self.MORE_DATA:
+                break
+            size.value *= 2
+            buf = ctypes.create_string_buffer(size.value)
+        if status or not buf:
+            return None
+        items = ctypes.cast(buf, ctypes.POINTER(PDH_ITEM))[:n.value]
+        return busiest([(i.name, i.value) for i in items if i.status in (0, 1)])  # PDH_CSTATUS_VALID_DATA, _NEW_DATA
+
+
+_gpu = Gpu()
 
 
 # ---------------------------------------------------------------- idle time and the lock screen (user32)
@@ -81,6 +167,9 @@ def _libs():
         u.SwitchDesktop.argtypes, u.SwitchDesktop.restype = [c_void_p], c_int
         u.CloseDesktop.argtypes, u.CloseDesktop.restype = [c_void_p], c_int
         u.SendInput.argtypes, u.SendInput.restype = [c_uint, POINTER(INPUT), c_int], c_uint
+        u.GetCursorPos.argtypes, u.GetCursorPos.restype = [POINTER(POINT)], c_int
+        u.GetMonitorInfoW.argtypes, u.GetMonitorInfoW.restype = [c_void_p, POINTER(MONITORINFO)], c_int
+        u.EnumDisplayMonitors.argtypes, u.EnumDisplayMonitors.restype = [c_void_p] * 4, c_int
         k.GetTickCount.argtypes, k.GetTickCount.restype = [], c_uint32
         _u32, _k32 = u, k
     return _u32, _k32
@@ -108,8 +197,7 @@ ERROR_ACCESS_DENIED = 5
 def _session_locked():
     """True when WTSSessionInfoEx says this session is locked (WTS_SESSIONSTATE_LOCK = 0). Windows 10 shows its lock
     screen while OpenInputDesktop still answers "Default", so locked() asks both. False when unknown."""
-    import struct
-    from ctypes import POINTER, byref, c_void_p, wintypes
+    from ctypes import POINTER, wintypes
     try:
         w = ctypes.WinDLL("wtsapi32", use_last_error=True)
         w.WTSQuerySessionInformationW.argtypes = [c_void_p, wintypes.DWORD, wintypes.DWORD, POINTER(c_void_p),
@@ -143,6 +231,333 @@ def locked():
         return not u.SwitchDesktop(desk)
     finally:
         u.CloseDesktop(desk)
+
+
+# ---------------------------------------------------------------- gaze (the mouse pointer, for Chip's eyes)
+
+POINTER_POLL = 0.1     # s between looks at the pointer, and the smallest move reported (px): as on the other systems
+POINTER_MIN_MOVE = 3
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", ctypes.c_int32), ("y", ctypes.c_int32)]
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", c_uint32), ("rcMonitor", ctypes.c_int32 * 4), ("rcWork", ctypes.c_int32 * 4), ("dwFlags", c_uint32)]
+
+
+def gaze_pointer():
+    """(x, y) of the mouse pointer, from the top left of the main display, or None (also while locked)."""
+    if not IS_WIN:
+        return None
+    p = POINT()
+    return (p.x, p.y) if _libs()[0].GetCursorPos(byref(p)) else None
+
+
+def gaze_monitors():
+    """[{x, y, w, h, primary}] in the same coordinates as gaze_pointer(), or []."""
+    if not IS_WIN:
+        return []
+    u, monitors = _libs()[0], []
+
+    def found(handle, _dc, _rect, _param):
+        info = MONITORINFO(cbSize=ctypes.sizeof(MONITORINFO))
+        if u.GetMonitorInfoW(handle, byref(info)):
+            left, top, right, bottom = info.rcMonitor
+            monitors.append({"x": left, "y": top, "w": right - left, "h": bottom - top, "primary": bool(info.dwFlags & 1)})
+        return 1
+    u.EnumDisplayMonitors(None, None, ctypes.WINFUNCTYPE(c_int, c_void_p, c_void_p, c_void_p, c_void_p)(found), None)
+    return monitors
+
+
+class GazeWatch:
+    """Looks at the pointer every POINTER_POLL on its own thread. The bridge only keeps one while the setting is on and
+    the PC is unlocked. Polling, because a mouse hook would sit in the way of every mouse event."""
+
+    def __init__(self, on_move):
+        self.on_move = on_move
+        self.stopped = threading.Event()
+        self.thread = threading.Thread(target=self.watch, daemon=True)
+        self.thread.start()
+
+    def watch(self):
+        last = gaze_pointer()
+        while not self.stopped.wait(POINTER_POLL):
+            now = gaze_pointer()
+            if now and (last is None or math.dist(now, last) >= POINTER_MIN_MOVE):
+                last = now
+                self.on_move(*now)
+
+    def alive(self):
+        return self.thread.is_alive()
+
+    def stop(self):
+        self.stopped.set()
+        self.thread.join()
+
+
+# ---------------------------------------------------------------- Core Audio (COM): the volume, and what the PC plays
+
+_ole = None
+
+
+def _ole32():
+    """ole32, loaded on first use. COM is switched on for the whole process, once (CoIncrementMTAUsage, Windows 8+):
+    the bridge's threads come and go, and none of them has to start or end it."""
+    global _ole
+    if _ole is None:
+        o = ctypes.WinDLL("ole32")
+        o.CoIncrementMTAUsage.argtypes, o.CoIncrementMTAUsage.restype = [c_void_p], ctypes.HRESULT
+        o.CoCreateInstance.argtypes, o.CoCreateInstance.restype = [c_void_p, c_void_p, c_uint32, c_void_p, c_void_p], ctypes.HRESULT
+        o.CoTaskMemFree.argtypes, o.CoTaskMemFree.restype = [c_void_p], None
+        o.CoIncrementMTAUsage(byref(c_void_p()))
+        _ole = o
+    return _ole
+
+
+def guid(text):
+    return ctypes.create_string_buffer(uuid.UUID(text).bytes_le, 16)
+
+
+def _com(this, slot, *args):
+    """Calls a COM object's method by its place in the vtable. args are ctypes values, which give the signature:
+    anything that isn't a plain number is a pointer. A failure is an OSError."""
+    kinds = [type(a) if isinstance(a, (c_int, c_int64, c_uint32, c_float)) else c_void_p for a in args]
+    ctypes.WINFUNCTYPE(ctypes.HRESULT, *kinds)(slot, "method")(this, *args)
+
+
+def _made(this, slot, *args):
+    """The pointer such a method hands back through its last parameter."""
+    out = c_void_p()
+    _com(this, slot, *args, byref(out))
+    return out
+
+
+@contextlib.contextmanager
+def _held(this):
+    try:
+        yield this
+    finally:
+        _com(this, 2)  # IUnknown::Release
+
+
+def _output():
+    """The default output device (IMMDevice). OSError when there is none."""
+    enumerator = c_void_p()
+    _ole32().CoCreateInstance(guid("BCDE0395-E52F-467C-8E3D-C4579291692E"), None, 0x17,  # MMDeviceEnumerator, CLSCTX_ALL
+                              guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), byref(enumerator))
+    with _held(enumerator):
+        return _made(enumerator, 4, c_int(0), c_int(0))  # GetDefaultAudioEndpoint(eRender, eConsole)
+
+
+def _output_part(iid):
+    with _held(_output()) as device:
+        return _made(device, 3, guid(iid), c_uint32(0x17), None)  # IMMDevice::Activate
+
+
+def _output_id():
+    with _held(_output()) as device:
+        name = _made(device, 5)  # IMMDevice::GetId
+    try:
+        return ctypes.wstring_at(name.value)
+    finally:
+        _ole.CoTaskMemFree(name)
+
+
+def _volume():
+    return _output_part("5CDF2C82-841E-4546-9722-0CF74078229A")  # IAudioEndpointVolume
+
+
+def volume():
+    if not IS_WIN:
+        return None, None
+    level, muted = c_float(), c_int()
+    try:
+        with _held(_volume()) as v:
+            _com(v, 9, byref(level))   # GetMasterVolumeLevelScalar: the number the volume flyout shows
+            _com(v, 15, byref(muted))  # GetMute
+    except OSError:  # no output device
+        return None, None
+    return round(level.value * 100), bool(muted.value)
+
+
+def set_volume(level):
+    with _held(_volume()) as v:
+        _com(v, 7, c_float(max(0, min(100, level)) / 100), None)  # SetMasterVolumeLevelScalar
+
+
+def set_muted(on):
+    with _held(_volume()) as v:
+        _com(v, 14, c_int(bool(on)), None)  # SetMute
+
+
+def volume_control(action):
+    level, muted = volume()
+    if level is None:
+        return
+    try:
+        if action == "mute":
+            set_muted(not muted)
+        else:
+            set_volume(level + (5 if action == "up" else -5))
+    except OSError as e:  # the device went away
+        print("volume:", e, flush=True)
+
+
+# ---------------------------------------------------------------- sound for the visualizer (WASAPI loopback)
+
+def sound_format(raw):
+    """(array type code, what makes a sample 16-bit, channels, rate) of a WAVEFORMATEX(TENSIBLE)'s bytes."""
+    tag, channels, rate, _, _, bits, extra = struct.unpack_from("<HHIIHHH", raw)
+    if tag == 0xFFFE and extra >= 22:  # WAVE_FORMAT_EXTENSIBLE: its SubFormat GUID starts with the real tag
+        tag = struct.unpack_from("<H", raw, 24)[0]
+    kind = {(3, 32): ("f", 32767), (1, 16): ("h", 1), (1, 32): ("i", 1 / 65536)}.get((tag, bits))
+    if not kind or not channels or not rate:
+        raise OSError(f"unknown sound format: tag {tag}, {bits} bits")
+    return (*kind, channels, rate)
+
+
+class Mono:
+    """Turns interleaved sound of any rate and channel count into 16-bit mono at rate. Each sample out is the average
+    of everything played during it, which also keeps most of what is too high for the new rate from folding back."""
+
+    def __init__(self, raw, rate):
+        self.code, self.scale, self.channels, self.src = sound_format(raw)
+        self.rate, self.at = rate, 0             # at: where in the first frame of rest the next sample starts, in 1/rate frames
+        self.rest = array.array(self.code)       # frames not used up yet
+
+    def feed(self, data):
+        ch, sound = self.channels, self.rest
+        sound.frombytes(data)
+        n = max(0, (len(sound) // ch * self.rate - self.at) // self.src)
+        cuts = [(self.at + i * self.src) // self.rate * ch for i in range(n + 1)]
+        total = list(accumulate(sound, initial=0))
+        ends = [max(b, a + ch) for a, b in zip(cuts, cuts[1:])]  # at least one frame, when src is the slower one
+        out = array.array("h", [int(max(-32768, min(32767, (total[b] - total[a]) * self.scale / (b - a)))) for a, b in zip(cuts, ends)])
+        self.at = (self.at + n * self.src) % self.rate if n else self.at
+        self.rest = sound[cuts[-1]:]
+        return out.tobytes()
+
+
+def _mix_format(client):
+    """The bytes of the WAVEFORMATEX the device mixes in: the format loopback delivers."""
+    p = _made(client, 8)  # IAudioClient::GetMixFormat
+    try:
+        return ctypes.string_at(p, 18 + struct.unpack_from("<H", ctypes.string_at(p, 18), 16)[0])
+    finally:
+        _ole.CoTaskMemFree(p)
+
+
+def _audio_client():
+    return _output_part("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2")  # IAudioClient
+
+
+class Loopback:
+    """What the default output plays, every program's, looking like the Popen the bridge expects. Needs no permission.
+    Used by one thread, the visualizer's."""
+    SHARED, LOOPBACK, SILENT = 0, 0x00020000, 0x2
+
+    def __init__(self, rate):
+        self.stdout, self.waiting, self.client, self.capture = self, b"", None, None
+        try:
+            self.device, self.checked = _output_id(), time.monotonic()
+            self.client = _audio_client()
+            fmt = _mix_format(self.client)
+            self.mono, self.frame = Mono(fmt, rate), struct.unpack_from("<H", fmt, 12)[0]  # nBlockAlign
+            _com(self.client, 3, c_int(self.SHARED), c_uint32(self.LOOPBACK), c_int64(5_000_000), c_int64(0),
+                 ctypes.create_string_buffer(fmt, len(fmt)), None)  # Initialize, half a second of buffer (100 ns units)
+            self.capture = _made(self.client, 14, guid("C8ADBD64-E71E-48A0-A4DE-185C395CD317"))  # GetService: IAudioCaptureClient
+            _com(self.client, 10)  # Start
+        except OSError:
+            self.kill()
+            raise
+
+    def packets(self):
+        """Everything recorded since the last call."""
+        data, frames, flags, got = c_void_p(), c_uint32(), c_uint32(), []
+        while True:
+            _com(self.capture, 5, byref(frames))  # GetNextPacketSize
+            if not frames.value:
+                return b"".join(got)
+            _com(self.capture, 3, byref(data), byref(frames), byref(flags), None, None)  # GetBuffer
+            size = frames.value * self.frame
+            got.append(bytes(size) if flags.value & self.SILENT else ctypes.string_at(data, size))
+            _com(self.capture, 4, c_uint32(frames.value))  # ReleaseBuffer
+
+    def read(self, n):
+        """n bytes; silence when nothing arrives for half a second (nothing plays: Windows sends nothing at all);
+        b"" when the device has gone or isn't the default one any more: the bridge then starts over with the new one."""
+        end = time.monotonic() + 0.5
+        try:
+            while True:
+                now = time.monotonic()
+                if now - self.checked >= 2:
+                    self.checked = now
+                    if _output_id() != self.device:
+                        return b""
+                self.waiting += self.mono.feed(self.packets())
+                if len(self.waiting) >= n:
+                    break
+                if now >= end:
+                    return bytes(n)
+                time.sleep(0.02)
+        except OSError:
+            return b""
+        if len(self.waiting) > 8 * n:  # fell behind: keep to what is playing now
+            self.waiting = self.waiting[-2 * n:]
+        out, self.waiting = self.waiting[:n], self.waiting[n:]
+        return out
+
+    def kill(self):
+        client, capture, self.client, self.capture = self.client, self.capture, None, None
+        if capture:
+            psstats.attempt(lambda: _com(client, 11))  # Stop
+            _com(capture, 2)
+        if client:
+            _com(client, 2)
+
+    def wait(self):
+        time.sleep(1)  # don't start it again and again if it can't run
+
+
+def audio_monitor(rate):
+    if not IS_WIN:
+        return None
+    try:
+        return Loopback(rate)
+    except OSError:
+        return None
+
+
+def can_listen():
+    try:
+        with _held(_audio_client()) as client:
+            return bool(sound_format(_mix_format(client)))
+    except OSError:
+        return False
+
+
+def spectrum(n):
+    """Windows has no vector library to ask, so Python with the loops inside map(): a third of the time of bridge.py's
+    own. n real numbers go in as n / 2 complex ones, and every pass reads and writes its list in order."""
+    m = n // 2
+    order = [int(f"{i:0{m.bit_length() - 1}b}"[::-1], 2) for i in range(m)]
+    turns, size = [], 2
+    while size <= m:
+        turns.append([cmath.exp(-2j * cmath.pi * (i // (m // size)) / size) for i in range(m // 2)])
+        size *= 2
+    last = [-0.5j * cmath.exp(-2j * cmath.pi * k / n) for k in range(m)]
+
+    def magnitudes(samples):
+        z = list(map(complex, samples[::2], samples[1::2]))
+        z = [z[i] for i in order]
+        for turn in turns:
+            even, odd = z[::2], list(map(operator.mul, turn, z[1::2]))
+            z = list(map(operator.add, even, odd)) + list(map(operator.sub, even, odd))
+        mirror = [c.conjugate() for c in z[:1] + z[:0:-1]]
+        return [abs((a + b) / 2 + (a - b) * w) for a, b, w in zip(z, mirror, last)]
+    return magnitudes
 
 
 # ---------------------------------------------------------------- typing (SendInput)
@@ -390,7 +805,6 @@ class KeyCounter:
         if self.failed:
             return None
         if self.thread is None:
-            import threading
             self.thread = threading.Thread(target=self._run, name="key-counter", daemon=True)
             self.thread.start()
         return self.n
@@ -455,6 +869,44 @@ async def _sessions():
     return list(m.get_sessions() or [])
 
 
+async def _cover(thumbnail):
+    """(bytes, mime) of a session's thumbnail, or None."""
+    from winrt.windows.storage.streams import DataReader
+    stream = await thumbnail.open_read_async()
+    if not 0 < stream.size <= 8 << 20:
+        return None
+    reader = DataReader(stream)
+    data = bytearray(await reader.load_async(stream.size))
+    reader.read_bytes(data)
+    kind = stream.content_type or ""
+    return bytes(data), kind if re.fullmatch(r"image/[\w.-]+", kind) else "image/jpeg"
+
+
+_art = {"song": None, "looks": 0, "cover": None, "id": ""}
+
+
+async def _art_id(info):
+    """A name that changes with the cover, "" without one. The cover is read on a song's first five looks only: players
+    say the new title first and the new cover a moment later."""
+    import asyncio
+    song = (info.title, info.artist, info.album_title)
+    if song != _art["song"]:
+        _art.update(song=song, looks=5)
+    if _art["looks"]:
+        _art["looks"] -= 1
+        try:
+            cover = await asyncio.wait_for(_cover(info.thumbnail), 2) if info.thumbnail else None
+        except Exception:  # no answer in time, or the player closed: the song still shows, without a cover
+            cover = None
+        _art.update(cover=cover, id=hashlib.sha256(cover[0]).hexdigest()[:12] if cover else "")
+    return _art["id"]
+
+
+def media_art():
+    """(bytes, mime) of the cover media_status() last named in "art", or None."""
+    return _art["cover"]
+
+
 def media_status():
     if not IS_WIN or _winrt_media() is None:
         return None
@@ -473,9 +925,9 @@ def media_status():
             except OSError:
                 continue
             if status == "Playing":
-                return item
-            paused = paused or item
-        return paused
+                return dict(item, art=await _art_id(info))
+            paused = paused or (item, info)
+        return dict(paused[0], art=await _art_id(paused[1])) if paused else None
     try:
         return asyncio.run(ask())
     except Exception as e:  # a player closing mid-question
@@ -508,7 +960,9 @@ def caps():
         is_locked = locked()
         out.update(stats=ps is not None, battery=bool(ps) and psstats.attempt(ps.sensors_battery) is not None,
                    idle=idle_ms() is not None, locked=is_locked is not None,
-                   typing=input_size_ok() and is_locked is not None, typingRate=True,
+                   typing=input_size_ok() and is_locked is not None, typingRate=True, gpu=_gpu.load() is not None,
+                   volume=volume()[0] is not None, visualizer=can_listen(),
+                   gaze=(gaze_pointer() is not None or is_locked is True) and bool(gaze_monitors()),
                    media=_winrt_media() is not None, nowPlaying=_winrt_media() is not None)
     return out
 
