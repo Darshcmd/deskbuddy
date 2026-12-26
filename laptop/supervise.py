@@ -30,7 +30,7 @@ def chip_answers():
         conn.request("GET", "/caps", headers={"Host": f"127.0.0.1:{PORT}"})
         r = conn.getresponse()
         return r.status == 200 and "os" in json.loads(r.read().decode("utf-8", "replace"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError, http.client.HTTPException):  # another program answers there
         return False
     finally:
         conn.close()
@@ -55,13 +55,15 @@ def run():
     while True:
         if chip_answers():
             return 0  # another bridge is already serving: nothing to supervise
-        log = open_log()
-        note(log, f"starting {BRIDGE}")
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        code = subprocess.call([sys.executable, "-I", "-X", "utf8", BRIDGE], stdin=subprocess.DEVNULL, stdout=log,
-                               stderr=subprocess.STDOUT, creationflags=flags, cwd=os.path.dirname(HERE))
-        note(log, f"bridge exited with {code}; again in {RESTART_AFTER} s")
-        log.close()
+        try:
+            with open_log() as log:
+                note(log, f"starting {BRIDGE}")
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                code = subprocess.call([sys.executable, "-I", "-X", "utf8", BRIDGE], stdin=subprocess.DEVNULL, stdout=log,
+                                       stderr=subprocess.STDOUT, creationflags=flags, cwd=os.path.dirname(HERE))
+                note(log, f"bridge exited with {code}; again in {RESTART_AFTER} s")
+        except OSError:  # a virus scanner holds the log or Python for a moment: try again
+            pass
         time.sleep(RESTART_AFTER)
 
 

@@ -564,7 +564,12 @@ def page_server(usb, wifi):
             platforms.prepare_listener(self.socket)
             super().server_bind()
 
-    try:
-        PageServer(("127.0.0.1", MAC_PAGE), Page).serve_forever()
-    except OSError as e:
-        print(f"usb: page server on {MAC_PAGE}: {e}", flush=True)
+    told = False
+    while True:
+        try:
+            PageServer(("127.0.0.1", MAC_PAGE), Page).serve_forever()
+        except OSError as e:  # another program has the port: try until it is free
+            if not told:
+                print(f"usb: page server on {MAC_PAGE}: {e}", flush=True)
+            told = True
+        time.sleep(10)

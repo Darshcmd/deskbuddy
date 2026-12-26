@@ -17,9 +17,11 @@ the same venv and key, a LaunchAgent (org.deskbuddy.bridge: starts at login, res
 Standard library only; the Python it runs under only needs to be 3.9+ to get as far as finding a newer one."""
 import argparse
 import glob
+import http.client
 import os
 import re
 import shutil
+import socket
 import sys
 import time
 
@@ -67,7 +69,8 @@ def is_store_python(path):
 
 
 def version_of(exe):
-    out = proc.run(exe, "-c", "import sys; print('%d.%d' % sys.version_info[:2])", timeout=15)
+    """(3, 12) and so on; None if it doesn't run or is a 32-bit Python, which psutil has no package for."""
+    out = proc.run(exe, "-c", "import sys; print('%d.%d' % sys.version_info[:2] if sys.maxsize > 2**32 else '')", timeout=15)
     m = re.fullmatch(r"(\d+)\.(\d+)", out)
     return (int(m.group(1)), int(m.group(2))) if m else None
 
@@ -100,7 +103,7 @@ def find_python():
         if is_store_python(exe):
             skipped = True
             continue
-        v = sys.version_info[:2] if exe == sys.executable else version_of(exe)
+        v = version_of(exe)
         if v and v >= NEEDS:
             return exe, skipped
     return None, skipped
@@ -120,6 +123,18 @@ def wait_until_stopped(seconds=10):
     return not bridge_answers()
 
 
+def check_port():
+    """Chip is stopped by now: whatever still holds its port is another program, and Chip can't start next to it."""
+    import platforms
+    with socket.socket() as s:
+        platforms.prepare_listener(s)
+        try:
+            s.bind(("127.0.0.1", PORT))
+        except OSError as e:
+            fail(f"another program uses port {PORT} on this computer, and Chip needs it ({e.strerror or e}).\n"
+                 "  Close that program (or restart the computer) and run this again.")
+
+
 def stop_strays():
     """Stops Chip's supervisors and bridges, from any Chip folder (supervise.py --stop, run by the venv's Python
     which has psutil)."""
@@ -136,21 +151,31 @@ def log_tail(path, lines=15):
         return "(no log yet)"
 
 
+def patient(cmd, seconds):
+    """proc.complete for the slow steps: one that takes too long or can't start counts as failed, with the reason in stderr."""
+    try:
+        return proc.complete(cmd, timeout=seconds)
+    except (OSError, proc.TimeoutExpired) as e:
+        return proc.subprocess.CompletedProcess(cmd, 1, "", f"{type(e).__name__}: {e}")
+
+
 def make_venv(python):
-    if os.path.isfile(VENV_PY) and version_of(VENV_PY) is None:  # its base Python was uninstalled or moved
+    if os.path.isfile(VENV_PY) and (version_of(VENV_PY) is None  # its base Python was uninstalled or moved
+                                    or not proc.run(VENV_PY, "-I", "-m", "pip", "--version", timeout=60)):  # or setup was interrupted
         say("  the old venv is broken: making a new one")
         shutil.rmtree(VENV, ignore_errors=True)
     if not os.path.isfile(VENV_PY):
         os.makedirs(paths.DATA_DIR, exist_ok=True)
-        r = proc.complete([python, "-m", "venv", VENV], timeout=300)
+        r = patient([python, "-m", "venv", VENV], 600)
         if r.returncode != 0:
+            shutil.rmtree(VENV, ignore_errors=True)  # half of one would only confuse the next run
             fail("could not make the venv:\n" + (r.stderr or r.stdout)[-1500:])
     pip = [VENV_PY, "-I", "-m", "pip", "install", "--disable-pip-version-check", "-q"]
-    r = proc.complete([*pip, "-r", REQUIREMENTS], timeout=900)
+    r = patient([*pip, "-r", REQUIREMENTS], 900)
     if r.returncode != 0 and IS_WIN:  # only psutil is needed to run; winrt is for the music card
         with open(REQUIREMENTS, encoding="utf-8") as f:
             needed = [line.strip() for line in f if line.startswith("psutil")]
-        if proc.complete([*pip, *needed], timeout=900).returncode == 0:
+        if patient([*pip, *needed], 900).returncode == 0:
             say("  the music card's packages could not be installed, so it stays empty. Run this again later to add them.")
             return
     if r.returncode != 0:
@@ -189,7 +214,7 @@ def get_node():
             f.write(z.read(f"{name}/node.exe"))
         os.replace(platforms.NODE_LOCAL + ".part", platforms.NODE_LOCAL)
         return f"Node.js {version}"
-    except (OSError, ValueError, KeyError, StopIteration, zipfile.BadZipFile) as e:
+    except (OSError, ValueError, KeyError, StopIteration, http.client.HTTPException, zipfile.BadZipFile) as e:
         return f"skipped ({type(e).__name__}: {e}); skins stay off until Node.js is installed"
 
 
@@ -287,7 +312,7 @@ def get_whisper(models=tuple(WHISPER_MODELS)):
                 continue
             say(f"model {m}: downloading")
             download(f"https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-{m}.bin", dest, WHISPER_MODELS[m])
-    except (OSError, ValueError, KeyError, StopIteration, zipfile.BadZipFile) as e:
+    except (OSError, ValueError, KeyError, StopIteration, http.client.HTTPException, zipfile.BadZipFile) as e:
         say(f"Dictation download failed ({type(e).__name__}: {e}). Run this again; finished files are kept.")
         return 1
     say("Done. Chip's Laptop dictation engine is ready (Dashboard -> Dictation -> Test).")
@@ -323,7 +348,10 @@ def make_key(fix):
         say(f"  ssh tools missing ({', '.join(miss)}): {fix}")
         say("  Chip still starts; the phone link needs OpenSSH, run this again after adding it.")
     else:
-        key = sshlink.ensure_own_key()
+        try:
+            key = sshlink.ensure_own_key()
+        except (OSError, proc.TimeoutExpired) as e:  # only the phone link needs it
+            return say(f"  no ssh key for now ({type(e).__name__}); run this again if you want to link a phone.")
         say(f"  Chip's key: {key}" if key else "  an existing phone link keeps using its current key")
 
 
@@ -381,6 +409,7 @@ def install_windows(args):
     stop_strays()
     if not wait_until_stopped():
         fail(f"something still answers on 127.0.0.1:{PORT}; close it (Task Manager -> python) and run this again.")
+    check_port()
     say("5/6 start at login + start now")
     set_run_entry(f'"{VENV_PYW}" -I -X utf8 "{SUPERVISE}"')
     proc.popen([VENV_PYW, "-I", "-X", "utf8", SUPERVISE], text=False, detached=True, cwd=REPO,
@@ -513,6 +542,7 @@ def install_macos(args):
     stop_strays()
     if not wait_until_stopped():
         fail(f"something still answers on 127.0.0.1:{PORT}; quit it (Activity Monitor -> python) and run this again.")
+    check_port()
     say(f"6/7 start at login + start now ({PLIST})")
     write_launch_agent()
     launchctl("enable", f"{gui_domain()}/{LAUNCH_AGENT}")

@@ -88,7 +88,7 @@ rem WindowsApps holds the Store's Python and the "get Python from the Store" stu
 set "C=%~1"
 if not "%C:WindowsApps=%"=="%C%" goto :eof
 if not exist "%C%" goto :eof
-"%C%" -I -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) else 2)" <nul >nul 2>&1
+"%C%" -I -c "import sys; sys.exit(0 if sys.version_info >= (3, 12) and sys.maxsize.bit_length() > 32 else 2)" <nul >nul 2>&1
 if errorlevel 1 goto :eof
 set "PY=%C%"
 goto :eof

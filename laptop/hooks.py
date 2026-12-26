@@ -123,6 +123,8 @@ def _read(path):
         return {}
     except OSError as e:
         raise HookError(f"can't read {path}: {e.strerror}")
+    except UnicodeDecodeError:
+        raise HookError(f"can't read {path}: it isn't saved as UTF-8")
     if not text.strip():
         return {}
     try:

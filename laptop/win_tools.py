@@ -279,6 +279,9 @@ def app_windows():
     return found
 
 
+BASIC_TILES = ("playPause", "previous", "next", "mute", "cast", "mission", "screenshot", "dark", "awake", "lock")
+
+
 class WinTools(MacTools):
     ACTIONS = dict(ACTIONS, lock="Lock PC", mission="Task View", find="Find my PC")
     DEFAULT = None  # default_tiles(), once the apps are known
@@ -526,10 +529,16 @@ class WinTools(MacTools):
                     out.append((hwnd, name))
         return out
 
+    def looked(self, seconds):
+        """Has the Start menu been looked through? The first time can take half a minute on a slow PC: waits only this long."""
+        if not self.found_at:
+            look = threading.Thread(target=self.apps, daemon=True)
+            look.start()
+            look.join(seconds)
+        return bool(self.found_at)
+
     def running(self):
-        if not self.found_at:  # the first look through the Start menu can take half a minute: the Deck doesn't wait for it
-            if not self.finding.locked():
-                threading.Thread(target=self.apps, daemon=True).start()
+        if not self.looked(0):
             return []
         return sorted({name for _, name in self.open_windows()}, key=str.lower)
 
@@ -562,11 +571,12 @@ class WinTools(MacTools):
     def default_tiles(self):
         self.apps()
         names = [next((self.ids[i.lower()] for i in group if i.lower() in self.ids), None) for group in DEFAULT_APPS]
-        return [{"do": k} for k in ("playPause", "previous", "next", "mute")] + [{"app": n} for n in names if n] + \
-            [{"do": k} for k in ("cast", "mission", "screenshot", "dark", "awake", "lock")]
+        return [{"do": k} for k in BASIC_TILES[:4]] + [{"app": n} for n in names if n] + [{"do": k} for k in BASIC_TILES[4:]]
 
     def deck(self):
         if self.tiles is None:
+            if not self.looked(4):  # the buttons that need no app list; the apps are there the next time the Deck opens
+                return {"tiles": [{"do": k} for k in BASIC_TILES], "state": self.state(), "running": []}
             self.tiles = self.default_tiles()
         return super().deck()
 

@@ -57,6 +57,7 @@ jobs:
         if: runner.arch != 'ARM64'
       - run: python -I -X utf8 laptop/tests/test_hooks.py
       - run: python -I -X utf8 laptop/tests/test_startup.py  # broken files, missing programs, spaces in the path
+      - run: python -I -X utf8 laptop/tests/test_setup.py  # a taken port, a half-made venv, cut-off downloads
       - run: python -I -X utf8 laptop/tests/test_update_zip.py
       - name: Windows - volume, visualizer sound, GPU, pointer, cover
         if: ${{ !cancelled() && runner.os == 'Windows' }}
