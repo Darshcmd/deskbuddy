@@ -39,6 +39,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # python -I skips the script's folder
 import hooks  # noqa: E402
+import localai  # noqa: E402
 import link  # noqa: E402
 import phonectl  # noqa: E402
 import platforms  # noqa: E402
@@ -134,6 +135,7 @@ DEFAULTS = dict.fromkeys(TOGGLES, True) | {
     "linkPaused": False, "linkAutoFind": True, "linkHomeOnly": False, "linkNetworks": [],
     "linkKeepAlive": 10, "linkRetry": 5, "sshPort": 8022,  # ssh keep-alive / retry seconds, sshd's port in Termux
     "personalPhone": False,  # a phone that is also in use: no brightness control (the face runs as an installed web app)
+    "askOllama": False, "ollamaModel": "",  # spoken commands Chip doesn't know go to Ollama on this laptop (localai.py); "" = its first model
 }
 RANGES = {"stretchMin": (10, 180), "brightnessDay": (5, 255), "brightnessNight": (0, 100), "drowsyMin": (5, 240),
           "torchSeconds": (1, 60), "soundSeconds": (1, 60), "soundVolume": (5, 100), "remindEvery": (10, 300),
@@ -180,6 +182,8 @@ class Settings:
             return value if isinstance(value, str) and re.fullmatch(r"[\w.:/@+-]{0,100}", value) else None
         if key == "dictCloudUrl":  # "" or https only (for the custom provider)
             return value.strip() if value == "" or (isinstance(value, str) and stt.custom_endpoint(value)) else None
+        if key == "ollamaModel":  # "" = Ollama's first model, else a name like llama3.2:3b or qwen2.5:7b-instruct
+            return value if isinstance(value, str) and re.fullmatch(r"[\w.:/-]{0,100}", value) else None
         if key == "dictAzureRegion":
             return value if isinstance(value, str) and re.fullmatch(r"[a-z0-9]{0,30}", value) else None
         if key == "locName":
@@ -1270,6 +1274,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(png)
             return self.send_json(mac_tools.deck() if url.path == "/deck" else mac_tools.library())
+        if url.path == "/ollama":  # the dashboard's local AI row: is Ollama running, which models it has
+            if not self.dashboard_only(reading=True):
+                return
+            return self.send_json(localai.status(settings.get()["ollamaModel"]))
         if url.path == "/second-screen":  # the tablet as an extra display (usb.py)
             return self.send_json(second_screen.state())
         if url.path == "/link/pair":  # carries the pairing token: never to the phone's page
@@ -1459,8 +1467,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(mac_tools.level(d))
             if url.path == "/deck/tiles":
                 return self.send_json(mac_tools.save(d.get("tiles")))
-            if url.path == "/deck/ask":
-                return self.send_json(mac_tools.ask(str(d.get("text") or "")[:300]))
+            if url.path == "/deck/ask":  # {text, ai}: ai false = the page's second try with the model's command
+                text, cfg = str(d.get("text") or "")[:300], settings.get()
+                r = mac_tools.ask(text)
+                if not r and cfg["askOllama"] and d.get("ai") is not False:  # localai.py: off unless switched on
+                    r = localai.ask(text, mac_tools.ask, cfg["ollamaModel"])
+                return self.send_json(r)
             if url.path == "/deck/mode":  # {steps}: several switches at once; says how they were, to put them back
                 return self.send_json(mac_tools.steps(d.get("steps")))
             if url.path == "/deck/run":
