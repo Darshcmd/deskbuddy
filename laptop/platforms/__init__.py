@@ -101,6 +101,8 @@ def caps():
     return dict(CAPS)
 
 
+media_art = getattr(backend, "media_art", lambda: None)  # Windows: (bytes, mime) of the cover; bridge.py asks macos.py itself
+
 # the bridge as a service (chip.py, /bridge/*, doctor.py): base.py documents them
 SERVICE, start_command = backend.SERVICE, backend.start_command
 service_stop, service_start, service_restart = backend.service_stop, backend.service_start, backend.service_restart
