@@ -13,7 +13,8 @@
   <a href="#what-it-does">What it does</a> ·
   <a href="#meet-the-staff">Meet the staff</a> ·
   <a href="#one-sip-of-internet">No internet needed</a> ·
-  <a href="#install">Install</a>
+  <a href="#install">Install</a> ·
+  <a href="#on-windows">Windows</a>
 </p>
 
 ## A pet that watches Claude
@@ -187,7 +188,37 @@ Plug the tablet in once and open deskbuddy on it: that pairs the two. For life w
 
 The characters are skin files in [`characters/`](characters). Add one from the dashboard's **Skins** page. They are drawn by [`design/make_characters.py`](design/make_characters.py).
 
-**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). The Bluetooth road has passed its tests with a simulated radio, not yet with a real tablet. On Linux or Windows, or with a phone, follow the [original Chip guide](docs/CHIP.md).
+**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). The Bluetooth road has passed its tests with a simulated radio, not yet with a real tablet. On Linux, or with a phone, follow the [original Chip guide](docs/CHIP.md).
+
+### On Windows
+
+You need Windows 10 or 11, Python 3.12+ and Node.js 18+, plus a JDK, Git Bash and an Android SDK folder to build the tablet app.
+
+1. Get the code and double-click `Install Chip.cmd`. It starts by itself at every login.
+2. Get Google's `adb` for the cable:
+
+   ```bash
+   winget install --id Google.PlatformTools --exact
+   ```
+
+3. Build and install the tablet app, in Git Bash:
+
+   ```bash
+   ANDROID_SDK=/path/to/android-sdk sh android/build.sh
+   adb install -r android/deskbuddy.apk
+   ```
+
+4. For the second screen, install the [spacedesk](https://www.spacedesk.net/download/) driver on the PC and its app on the tablet. Then, once, in the app: **Settings > Automatic Connect**, `127.0.0.1`. It is free for private use and goes over the USB cable. The Mac keeps using BetterCast.
+
+| On Windows | How it was checked |
+|---|---|
+| Face, dashboard, dictation, media keys, Claude pet's hooks | Tests on real Windows machines (x64 and ARM64) |
+| Deck: apps and icons, open windows, screenshot, dark mode, keep awake | Tests on the same machines |
+| Volume, mute, visualizer | Tests with a virtual sound card (x64) |
+| Building the tablet app | Built and checked on x64 |
+| Tablet on the cable, Wi-Fi or Bluetooth, second screen, brightness | **Written, not tried yet:** they need a real tablet and PC |
+
+Not on Windows: other apps' notifications, temperatures and Apple Shortcuts.
 
 ## Credits
 

@@ -44,6 +44,9 @@ macOS 14+ support. See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor guidan
   `laptop/supervise.py` (restarts bridge.py within 5 s, log DATA_DIR/bridge.log, `--stop`). CI covers Windows x64
   and ARM64. `selftest.py` checks `stats,idle,locked,typing`, and `tests/test_typing_windows.py` exercises Notepad
   and Tk when an interactive desktop is available (exit 77 means it was skipped).
+  `laptop/win_tools.py` = the Deck (a subclass of mac_tools.MacTools), `usb.SpaceDesk` = the second screen (spacedesk; the Mac uses
+  BetterCast), windows.py also has WASAPI volume/loopback, PDH graphics load and the cover. Tests: `tests/test_windows_av.py` and
+  `tests/test_windows_deck.py` (exit 77 off Windows: only the portable part ran).
   `Install Chip.cmd` (repo root, CRLF via .gitattributes) = the double-click path: finds Python 3.12+ (skips WindowsApps/Store),
   else `winget install Python.Python.3.14 --scope user` (no UAC), then install.py (args pass through; CHIP_NO_PAUSE=1 for tests).
   `supervise.py --stop` stops Chip from any Chip folder (a newer ZIP replaces the old one).

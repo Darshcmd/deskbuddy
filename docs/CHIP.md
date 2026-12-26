@@ -96,7 +96,7 @@
 | Start automatically at login / boot | ✅ systemd (at boot) | ✅ at login | 🧪 LaunchAgent |
 | CPU, RAM, uptime, network | ✅ | ✅ | 🧪 |
 | Laptop battery | ✅ | ✅ (code only: the test PC had no battery) | 🧪 |
-| GPU ring | ✅ (AMD) | ❌ | ✅ |
+| GPU ring | ✅ (AMD) | ✅ | ✅ |
 | Temperatures and fan | ✅ | ❌ | ✅ temperatures (Apple silicon); no fan speed |
 | Dictation typed into the focused window | ✅ | ✅ | 🧪 (needs Accessibility) |
 | Dictation engine: phone (offline) | ✅ | ✅ | ✅ |
@@ -104,13 +104,13 @@
 | Dictation engine: laptop (offline whisper.cpp) | ✅ | ✅ `Install Chip.cmd --stt` downloads it | ✅ `install.py --stt` (Homebrew) |
 | Knows when you're idle or the screen is locked | ✅ | ✅ (Windows 10 lock screen proven) | 🧪 |
 | AI-agent alerts (Codex, Claude Code, Gemini CLI, opencode) | ✅ | ✅ (Claude Code hooks tested from cmd, PowerShell and Git Bash) | 🧪 |
-| Alerts for other apps' notifications | ✅ | ❌ | ✅ |
+| Alerts for other apps' notifications | ✅ | ❌ (not offered: Chip isn't a packaged Windows app) | ✅ |
 | Music card: now playing, play/pause, next | ✅ | ✅ (read from Windows' media sessions) | ✅ |
-| Volume control | ✅ | ❌ | ✅ |
-| Music visualizer | ✅ | ❌ | ✅ macOS 14.2+, with deskbuddy.app |
+| Volume control | ✅ | ✅ | ✅ |
+| Music visualizer | ✅ | ✅ (tested with a virtual sound card) | ✅ macOS 14.2+, with deskbuddy.app |
 | Headphones on Chip while music plays | ✅ | ✅ | ✅ |
 | Chip types along with you | ✅ | ✅ (counts key presses only) | ✅ (counts key presses only) |
-| Eyes follow the mouse pointer | ✅ (GNOME extension) | ❌ | 🧪 |
+| Eyes follow the mouse pointer | ✅ (GNOME extension) | ✅ | 🧪 |
 | "Only connect on my home Wi-Fi" | ✅ | ✅ | ⚠️ macOS may hide the Wi-Fi name |
 | Custom skins | ✅ | ✅ (needs Node.js) | ✅ (needs Node.js) |
 
