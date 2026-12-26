@@ -385,14 +385,15 @@ class SecondScreen:
         except OSError:
             return "forward"
         sock = self.invite()
-        if not sock:
+        cold = not sock
+        if cold:
             proc.complete(["open", "-g", "-a", "BetterCast"], timeout=10)
             if not self.wait(lambda: (s := self.invite()) and (s.close() or True), 12, 0.4):
                 return "no_sender"
             time.sleep(2)  # it lists the tablet on its first look for USB devices
         self.wait(self.listening, 6)
         names = ["Android (USB)", self.link.model, "Android (USB)"]
-        for name in names:  # the second is what BetterCast calls the tablet when it also sees it over Wi-Fi
+        for name in names * (2 if cold else 1):  # just opened it may need longer to list the tablet. The second is what BetterCast calls the tablet when it also sees it over Wi-Fi
             sock = sock or self.invite()
             if not sock:
                 return "no_sender"

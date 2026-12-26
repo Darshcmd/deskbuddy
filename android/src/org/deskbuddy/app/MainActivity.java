@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
         open();
     }
 
-    /** Stays in front of a lock screen that is only a swipe. With a PIN or pattern it stays behind it: the Deck controls the computer. */
+    /** Clears a lock screen that is only a swipe, also for the apps opened from here. With a PIN or pattern it stays behind it: the Deck controls the computer. */
     void overLock() {
         int flag = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED;
         boolean secure = ((android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardSecure();
@@ -44,6 +44,12 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onStart() { super.onStart(); overLock(); }
+
+    @Override protected void onResume() {
+        super.onResume();
+        android.app.KeyguardManager lock = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (android.os.Build.VERSION.SDK_INT >= 26 && lock.isKeyguardLocked() && !lock.isKeyguardSecure()) lock.requestDismissKeyguard(this, null);
+    }
 
     @Override protected void onStop() { overLock(); super.onStop(); }  // the display went off: a PIN may be new
 

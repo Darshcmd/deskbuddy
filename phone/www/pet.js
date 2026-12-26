@@ -139,7 +139,7 @@
   i.style.backgroundSize = `200% ${names.length * 100}%`;
 
   // ---------------------------------------------------------------- behaviour
-  let act = "", until = 0, timer = 0, was = "", touched = Date.now(), trick = 0, walked = 0;
+  let act = "", until = 0, timer = 0, was = "", touched = Date.now(), trick = 0, walked = 0, beat = 0;
   const claude = () => (state.laptopOnline && state.laptop && state.laptop.pet) || null;
   const music = () => { const m = state.laptopOnline && state.laptop && state.laptop.media; return !!m && m.status === "Playing"; };
   const long = (s) => (s < 60 ? "" : s < 3600 ? ` ${Math.floor(s / 60)} min` : ` ${Math.floor(s / 3600)} h`);
@@ -150,7 +150,10 @@
     act = name;
     const secs = POSES[name][1];
     i.style.backgroundPositionY = `${(names.indexOf(name) / (names.length - 1)) * 100}%`;
-    i.style.animation = secs ? `pet ${secs}s steps(2) infinite` : "none";
+    clearInterval(beat);  // two pictures by a timer: a CSS animation has the browser look 60 times a second for them
+    let second = false;
+    i.style.backgroundPositionX = "0%";
+    if (secs) beat = setInterval(() => { if (!cat.hidden) i.style.backgroundPositionX = (second = !second) ? "100%" : "0%"; }, secs * 500);
     cat.dataset.act = name;
   }
   const RESTING = { ask: "ask", working: "work", done: "proud" };
@@ -191,8 +194,10 @@
     const inside = s === 2 || (s === 1 && innerHeight > innerWidth);
     cat.classList.toggle("inside", inside);
     label.hidden = s === 2;  // the music card's buttons are there
-    const h = cat.offsetHeight, w = i.offsetWidth;
-    cat.style.right = r && r.width ? `${Math.round(innerWidth - r.right + innerWidth * 0.02)}px` : `${innerWidth - w - 14}px`;
+    const left = !(r && r.width) && !(s === 4 && !ambient());
+    cat.classList.toggle("left", left);
+    const h = cat.offsetHeight, w = cat.offsetWidth;
+    cat.style.right = r && r.width ? `${Math.round(innerWidth - r.right + innerWidth * 0.02)}px` : s === 4 && !ambient() ? "2vmin" : `${innerWidth - w - 14}px`;  // the visualizer has its names on the left
     cat.style.top = r && r.width ? `${Math.round(s === 2 ? r.bottom - h - 6 : inside ? r.top + 8 : r.top - h + 2)}px` : ambient() ? `${innerHeight - h - 12}px` : "2vmin";
   }
   function home() { if (walked) { walked = 0; cat.style.transition = "none"; cat.style.setProperty("--walk", "0vmin"); i.style.transform = "none"; } }
@@ -224,7 +229,7 @@
   });
   document.addEventListener("buddy:stats", show);
   document.addEventListener("buddy:screen", () => { cat.style.visibility = "hidden"; setTimeout(() => { show(); cat.style.visibility = ""; }, 280); });  // once the page stopped sliding
-  window.addEventListener("resize", () => setTimeout(place, 300));
+  window.addEventListener("resize", () => [300, 1200].forEach((ms) => setTimeout(place, ms)));  // the bar may wrap a moment later
   let looked = "";
   new MutationObserver(() => { const now = `${ambient()}${tucked()}${B.night()}`; if (now !== looked) { looked = now; show(); } }).observe(app, { attributes: true, attributeFilter: ["class"] });
   setTimeout(() => { show(); plan(); }, 600);

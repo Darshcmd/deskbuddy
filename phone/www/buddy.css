@@ -322,8 +322,8 @@ circle.fg { fill: none; stroke: var(--good); stroke-width: 7; stroke-linecap: ro
 /* ---------- drawer */
 #drawer {
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; background: rgba(2, 6, 9, .985);
-  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4vmin;
-  transform: translateY(100%); transition: transform .3s cubic-bezier(.25, .8, .3, 1);
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4vmin; padding: 3vmin 0; box-sizing: border-box;
+  transform: translateY(calc(100% + 2vmin)); transition: transform .3s cubic-bezier(.25, .8, .3, 1);  /* its buttons' edges reach a little above it */
 }
 #drawer.open { transform: none; }
 .tiles { display: grid; grid-template-columns: repeat(6, 18vmin); gap: 3vmin; }
@@ -356,7 +356,7 @@ circle.fg { fill: none; stroke: var(--good); stroke-width: 7; stroke-linecap: ro
   .f-side { left: var(--edge); right: var(--edge); top: calc(3vh + var(--ring) + 4vmin); height: auto; transform: none; }
   #s-focus.live .f-side { transform: translateY(12vmin); }
   .tiles { grid-template-columns: repeat(3, 22vmin); }
-  .tile i { width: 20vmin; height: 20vmin; }
+  .tile i { width: 14vmin; height: 14vmin; }
   .toggles { flex-wrap: wrap; justify-content: center; padding: 0 4vmin; }
   #dots { right: 50%; transform: translateX(50%); bottom: 2.4vh; }
 }
@@ -659,13 +659,12 @@ circle.fg { fill: none; stroke: var(--good); stroke-width: 7; stroke-linecap: ro
 /* the pet (pet.js): one sheet, two pictures a pose; it walks by a transform, so nothing else is laid out again */
 #pet { position: fixed; z-index: 16; display: flex; flex-direction: column-reverse; align-items: flex-end; padding: 0; background: none; color: var(--soft); font-size: 3.8vmin; line-height: 1.2; white-space: nowrap;
   transform: translate(var(--walk, 0vmin), 0); }
-#pet[hidden] { display: none; }
+#pet[hidden], #drawer.open ~ #pet { display: none; }
 #pet i { display: block; width: 18vmin; height: 15.6vmin; image-rendering: pixelated; }
 #pet span:empty { display: none; }
 #pet[data-state=ask] span { color: var(--warn); }
 #pet[data-state=done] span { color: var(--good); }
-@keyframes pet { to { background-position-x: 200%; } }
 #app.night #pet { opacity: .35; }
-#app.ambient #pet { align-items: flex-start; }
+#pet.left { align-items: flex-start; }
 #pet.inside i { width: 15vmin; height: 13vmin; }
 #play [data-pet] canvas { display: block; width: 15vmin; height: 13vmin; margin: 0 auto .6vmin; image-rendering: pixelated; pointer-events: none; }
