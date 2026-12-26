@@ -68,6 +68,15 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: bash
         run: python -I -X utf8 laptop/tests/test_windows_deck.py
+      - name: Windows - build the tablet app
+        if: ${{ !cancelled() && matrix.os == 'windows-latest' }}
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager.bat" "build-tools;34.0.0" "platforms;android-28" >/dev/null || true
+          export JAVA_HOME="$JAVA_HOME_17_X64" PATH="$(cygpath "$JAVA_HOME_17_X64")/bin:$PATH"
+          ANDROID_SDK="$ANDROID_HOME" sh android/build.sh
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner.bat" verify --verbose android/deskbuddy.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt.exe" dump badging android/deskbuddy.apk | head -3
       # S5: the Windows installer, the bridge it starts, typing into a real window, then the uninstall
       - name: Windows - install.py --ci
         if: runner.os == 'Windows'
