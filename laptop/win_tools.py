@@ -280,7 +280,7 @@ def app_windows():
 
 
 class WinTools(MacTools):
-    ACTIONS = {k: v for k, v in dict(ACTIONS, lock="Lock PC", mission="Task View", find="Find my PC").items() if k != "cast"}  # cast: see usb.py
+    ACTIONS = dict(ACTIONS, lock="Lock PC", mission="Task View", find="Find my PC")
     DEFAULT = None  # default_tiles(), once the apps are known
 
     def __init__(self, folder):
@@ -559,7 +559,7 @@ class WinTools(MacTools):
         self.apps()
         names = [next((self.ids[i.lower()] for i in group if i.lower() in self.ids), None) for group in DEFAULT_APPS]
         return [{"do": k} for k in ("playPause", "previous", "next", "mute")] + [{"app": n} for n in names if n] + \
-            [{"do": k} for k in ("mission", "desktop", "screenshot", "dark", "awake", "lock")]
+            [{"do": k} for k in ("cast", "mission", "screenshot", "dark", "awake", "lock")]
 
     def deck(self):
         if self.tiles is None:

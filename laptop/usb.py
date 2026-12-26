@@ -2,8 +2,9 @@
 - UsbLink keeps `adb reverse` open. The tablet app (android/) listens on 127.0.0.1:8765 (the bridge) and 127.0.0.1:8080 (the
   face page, which PageServer serves from phone/www) and passes both on to 18765 and 18080, the cable's ends.
 - SecondScreen makes the tablet an extra display of this Mac with BetterCast. BetterCast has no command line, but it takes
-  "stream to me" requests on a local port (its receivers use it) and trusts the ones from this Mac itself. Not on Windows:
-  BetterCast's releases for it (1.1.0, 1.1.1-beta) can send a screen, but only when started by hand on the PC."""
+  "stream to me" requests on a local port (its receivers use it) and trusts the ones from this Mac itself.
+- SpaceDesk does that on Windows with spacedesk (BetterCast's releases there only start by hand), over the cable."""
+import ctypes
 import glob
 import json
 import os
@@ -11,7 +12,6 @@ import re
 import shutil
 import socket
 import struct
-import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
@@ -32,6 +32,8 @@ INVITE_PORT = 51822    # BetterCast on the Mac: "stream to me" requests
 FORWARD_PORT = 51823   # where BetterCast dials a tablet on a cable: Relay listens there during a session
 CABLE_PORT = 51825     # adb's end of the cable, behind the Relay
 RECEIVER_PORT = 51820  # the receiver app, on the tablet
+VIEWER = "ph.spacedesk.beta"  # spacedesk's app in the Play Store
+SPACEDESK_PORT = 28252  # its driver on the PC listens here
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".png": "image/png", ".json": "application/json",
          ".webmanifest": "application/manifest+json"}
@@ -74,6 +76,7 @@ def usb_serial():
 
 class UsbLink:
     name = "usb"
+    viewer = RECEIVER  # the app that shows the second screen
 
     def __init__(self, bridge_port):
         self.ports = {CABLE_END + bridge_port: bridge_port, CABLE_END + TABLET_PAGE: MAC_PAGE}
@@ -174,10 +177,10 @@ class UsbLink:
         return self.shell('echo "$(getprop ro.product.manufacturer) $(getprop ro.product.model)"')[1]
 
     def cut(self):
-        self.shell(f"am force-stop {RECEIVER}")
+        self.shell(f"am force-stop {self.viewer}")
 
     def receiver_in_front(self):
-        return f" {RECEIVER}/" in self.shell("dumpsys window | grep mCurrentFocus")[1]
+        return f" {self.viewer}/" in self.shell("dumpsys window | grep mCurrentFocus")[1]
 
     def tuck(self):
         """The receiver app shrinks into a floating window when you leave it mid-stream: slide it behind the face page."""
@@ -271,8 +274,7 @@ class SecondScreen:
     ERRORS = {"slow": "Bluetooth is too slow for a second screen. Use the cable or Wi-Fi",
               "no_cable": "I can't reach the Mac. Same Wi-Fi, or the USB cable", "no_receiver": "BetterCast isn't installed on this tablet",
               "no_sender": "BetterCast didn't open on the Mac", "no_link": "BetterCast didn't connect. Check it on the Mac",
-              "forward": "The connection failed. Try again", "busy": "Already on it",
-              "windows": "I can't start the second screen on a PC. Open BetterCast for Windows there and pick this tablet"}
+              "forward": "The connection failed. Try again", "busy": "Already on it"}
 
     def __init__(self, *links):  # the first one that has the tablet is used
         self.links, self.link = links, links[0]
@@ -301,12 +303,15 @@ class SecondScreen:
             return
         if self.streaming():
             self.last_ok = time.monotonic()
-        elif not self.link.forwarded():  # the cable or the Wi-Fi blinked
+        elif not self.forwarded():  # the cable or the Wi-Fi blinked
             self.resume()
         elif time.monotonic() - self.last_ok > 15:
             self.active = False
             self.drop_relay()
             self.home()
+
+    def forwarded(self):
+        return self.link.forwarded()
 
     def resume(self):
         """The tablet came back: pick up a session it interrupted less than a minute ago (watch tries again until then)."""
@@ -344,8 +349,6 @@ class SecondScreen:
             return None
 
     def start(self, resuming=False):
-        if sys.platform == "win32":
-            return "windows"
         if not self.lock.acquire(blocking=False):
             return "busy"
         try:
@@ -404,8 +407,6 @@ class SecondScreen:
 
     def stop(self):
         """BetterCast takes the extra display away as soon as the stream closes."""
-        if sys.platform == "win32":
-            return None  # whatever runs was started by hand
         with self.lock:
             self.active = False
             self.drop_relay()
@@ -420,6 +421,83 @@ class SecondScreen:
 
     def state(self):
         return {"active": self.active, "cable": any(k.here() for k in self.links)}
+
+
+class SpaceDesk(SecondScreen):
+    """The second screen of a Windows PC: spacedesk's app on the tablet, its driver on the PC. The app connects by itself when it
+    opens, to the address in its Settings under Automatic Connect. With 127.0.0.1 there it reaches the PC through the cable: the
+    port is open on the tablet only during a session. (Its own ways, USB Cable Android and Wi-Fi, work too if set up.)"""
+    ERRORS = dict(SecondScreen.ERRORS, no_cable="The second screen needs the USB cable to the PC", no_receiver="Install spacedesk on this tablet, from the Play Store",
+                  no_sender="Install the spacedesk driver on the PC, from spacedesk.net", off="spacedesk isn't running on the PC. Open spacedesk Driver Console there",
+                  no_link="Once, in spacedesk on this tablet: Settings, Automatic Connect, 127.0.0.1. On the PC spacedesk must be on. Then try again")
+
+    def __init__(self, *links):
+        super().__init__(*links)
+        self.link.viewer, self.screens = VIEWER, None  # screens: how many the PC had before
+
+    @staticmethod
+    def driver():
+        """"running", "stopped"..., or None when spacedesk isn't installed on the PC."""
+        import psutil
+        try:
+            return psutil.win_service_get("spacedeskService").status()
+        except psutil.Error:
+            return None
+
+    @staticmethod
+    def monitors():
+        return ctypes.windll.user32.GetSystemMetrics(80)  # SM_CMONITORS
+
+    def streaming(self):
+        """The app is connected to the PC's port, or (its own USB way has no port) the PC has a screen more."""
+        return bool(re.search(rf":\S+ \S+:{SPACEDESK_PORT:04X} 01 ", self.link.receiver_ports())) or (self.screens is not None and self.monitors() > self.screens)
+
+    def forwarded(self):
+        return self.link.here() and f"tcp:{SPACEDESK_PORT} tcp:{SPACEDESK_PORT}" in adb("-s", self.link.serial, "reverse", "--list")[1]
+
+    def drop_relay(self):
+        self.screens = None
+        if SPACEDESK_PORT in self.link.ports:
+            self.link.ports = {k: v for k, v in self.link.ports.items() if k != SPACEDESK_PORT}
+            adb("-s", str(self.link.serial), "reverse", "--remove", f"tcp:{SPACEDESK_PORT}")
+
+    def connect(self):
+        if not self.link.here():
+            return "no_cable"
+        app = re.search(rf"^{re.escape(VIEWER)}/[\w.]+$", self.link.shell(f"cmd package resolve-activity --brief {VIEWER}")[1], re.M)
+        if not app:
+            return "no_receiver"
+        driver = self.driver()
+        if driver != "running":
+            return "off" if driver else "no_sender"
+        if self.streaming():
+            return None
+        self.screens = self.monitors()
+        self.link.ports = {**self.link.ports, SPACEDESK_PORT: SPACEDESK_PORT}  # UsbLink opens it again after a cable glitch
+        if not adb("-s", self.link.serial, "reverse", f"tcp:{SPACEDESK_PORT}", f"tcp:{SPACEDESK_PORT}")[0]:
+            return "forward"
+        self.link.cut()  # it connects when it starts
+        ok, out = self.link.shell(f"am start -n {app[0]}")
+        if not ok or "Error" in out:
+            return "no_receiver"
+        if self.wait(self.streaming, 15, 0.5):
+            time.sleep(1)  # adb takes the call even when nobody answers on the PC, and hangs up at once
+            if self.streaming():
+                return None
+        self.link.launch("deskbuddy")
+        self.link.cut()
+        return "no_link"
+
+    def stop(self):
+        """Ending the app closes its connection, and with that the extra display goes."""
+        with self.lock:
+            self.active = False
+            if self.link.here():
+                if self.link.receiver_in_front():
+                    self.link.launch("deskbuddy")
+                self.link.cut()
+            self.drop_relay()
+            print("second screen: off", flush=True)
 
 
 def page_server(usb, wifi):

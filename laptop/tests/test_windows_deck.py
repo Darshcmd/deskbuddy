@@ -104,7 +104,7 @@ def app_rules(folder):
     check("a listed app opens by what the Start menu says", t.run({"app": "Notepad"}) and opened == ["shell:AppsFolder\\{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\notepad.exe"], opened)
     check("the first tiles are installed apps and known actions", [x["app"] for x in t.default_tiles() if "app" in x] == ["Explorer", "Notepad"]
           and all(x["do"] in t.ACTIONS for x in t.default_tiles() if "do" in x))
-    check("the second screen isn't offered, the PC is called a PC", "cast" not in t.ACTIONS and not any("Mac" in v for v in t.ACTIONS.values()), t.ACTIONS)
+    check("the PC is called a PC", not any("Mac" in v for v in t.ACTIONS.values()), t.ACTIONS)
     done = []
     t.do = lambda a: done.append(a) or True
     replies = [t.ask(q).get("reply") for q in ("open notepad", "open the gimp", "find my PC", "task view", "take a screenshot", "blah")]
@@ -123,6 +123,79 @@ def no_adb():
         check("without adb the cable link is quiet and quick", not said and not cable.here() and time.monotonic() - start < 1, said)
     finally:
         usb.adb_path = real
+        del usb.print
+
+
+def second_screen():
+    """SpaceDesk against a make-believe tablet: what adb would be asked, and what it would answer."""
+    tablet = {"app": True, "connects": True, "front": "org.deskbuddy.app", "running": False, "reverse": set(), "asked": []}
+    pc = {"driver": "running"}
+
+    def adb(*args, timeout=6):
+        args = args[2:] if args[0] == "-s" else args
+        line = " ".join(args)
+        tablet["asked"].append(line)
+        if line == "reverse --list":
+            return True, "\n".join(f"UsbFfs {r}" for r in tablet["reverse"])
+        if args[:2] == ("reverse", "--remove"):
+            tablet["reverse"] = {r for r in tablet["reverse"] if not r.startswith(args[2] + " ")}
+        elif args[0] == "reverse":
+            tablet["reverse"].add(f"{args[1]} {args[2]}")
+        elif "resolve-activity" in line:
+            return True, "priority=0 preferredOrder=0 match=0x108000\nph.spacedesk.beta/ph.spacedesk.beta.Start" if tablet["app"] else "No activity found"
+        elif "force-stop ph.spacedesk.beta" in line:
+            tablet["running"] = False
+        elif "am start -n ph.spacedesk.beta/ph.spacedesk.beta.Start" in line:
+            tablet.update(running=True, front="ph.spacedesk.beta")
+        elif "am start -n org.deskbuddy.app" in line:
+            tablet["front"] = "org.deskbuddy.app"
+        elif "/proc/net/tcp" in line:
+            on = tablet["running"] and tablet["connects"] and "tcp:28252 tcp:28252" in tablet["reverse"]
+            return True, "  sl  local_address rem_address   st\n" + ("   1: 0100007F:9C40 0100007F:6E5C 01 00000000\n" if on else "   1: 0100007F:6E5C 00000000:0000 0A 00000000\n")
+        elif "mCurrentFocus" in line:
+            return True, f"mCurrentFocus=Window{{1 u0 {tablet['front']}/x.Main}}"
+        return True, ""
+    real, usb.adb = usb.adb, adb
+    said, usb.print = [], lambda *a, **k: said.append(a)
+    try:
+        cable = usb.UsbLink(8765)
+        s = usb.SpaceDesk(cable, cable)
+        s.driver, s.monitors, wait = lambda: pc["driver"], lambda: 1, s.wait
+        s.wait = lambda test, seconds, every=0.2: wait(test, 0.1, 0.02)
+        check("second screen without the cable", s.start() == "no_cable" and not any("am " in a or a.startswith("reverse") for a in tablet["asked"]), tablet["asked"])
+        cable.serial = "T385"
+        tablet["app"] = False
+        check("without spacedesk on the tablet", s.start() == "no_receiver" and "Play Store" in s.ERRORS["no_receiver"])
+        tablet["app"], pc["driver"] = True, None
+        check("without spacedesk on the PC", s.start() == "no_sender" and "spacedesk.net" in s.ERRORS["no_sender"])
+        pc["driver"] = "stopped"
+        check("with its driver stopped", s.start() == "off" and not s.state()["active"])
+        check("and nothing was opened for those", not tablet["reverse"] and not any("am start" in a for a in tablet["asked"]), tablet["asked"])
+        pc["driver"], tablet["connects"] = "running", False
+        check("not set to connect by itself: says what to do, back to deskbuddy, port closed", s.start() == "no_link" and "127.0.0.1" in s.ERRORS["no_link"]
+              and tablet["front"] == "org.deskbuddy.app" and not tablet["running"] and not tablet["reverse"], tablet)
+        tablet["connects"] = True
+        check("one tap starts it", s.start() is None and s.state() == {"active": True, "cable": True} and tablet["front"] == "ph.spacedesk.beta", tablet)
+        check("the port is one of the cable's, for after a glitch", cable.ports.get(28252) == 28252)
+        starts = sum("am start -n ph.spacedesk" in a for a in tablet["asked"])
+        s.watch()
+        check("a running one is left alone", s.active and starts == sum("am start -n ph.spacedesk" in a for a in tablet["asked"]))
+        tablet.update(reverse=set(), running=False)
+        s.watch()
+        check("after the cable blinked it picks up again", until(lambda: tablet["running"] and not s.lock.locked(), 5) and s.active, tablet)
+        s.stop()
+        check("stop ends the app, closes the port, shows deskbuddy", not s.active and not tablet["running"] and not tablet["reverse"]
+              and 28252 not in cable.ports and tablet["front"] == "org.deskbuddy.app", tablet)
+        s.start()
+        tablet["running"], s.last_ok = False, time.monotonic() - 20
+        s.watch()
+        check("ended in spacedesk itself: back to deskbuddy", not s.active and tablet["front"] == "org.deskbuddy.app" and not tablet["reverse"], tablet)
+        for k in set(s.ERRORS):
+            check(f"message {k} doesn't talk of a Mac", "Mac" not in s.ERRORS[k] or k == "slow", s.ERRORS[k])
+        check("no key presses, no taps", not any(" input " in f" {a} " for a in tablet["asked"]))
+        check("the Mac's own second screen still uses BetterCast", usb.UsbLink.viewer == usb.RECEIVER and "BetterCast" in usb.SecondScreen.ERRORS["no_receiver"])
+    finally:
+        usb.adb = real
         del usb.print
 
 
@@ -198,7 +271,8 @@ def adb_places(folder):
             check(f"adb found in {place[-2]}", os.path.normcase(usb.adb_path() or "") == os.path.normcase(exe), usb.adb_path())
     finally:
         os.environ.update({k: v for k, v in real.items() if v is not None})
-    check("the second screen says why it can't", usb.SecondScreen(usb.UsbLink(8765)).start() == "windows" and "BetterCast" in usb.SecondScreen.ERRORS["windows"])
+    check("Windows is asked about spacedesk's driver", usb.SpaceDesk.driver() in (None, "running", "stopped", "start_pending"), usb.SpaceDesk.driver())
+    check("and how many screens there are", usb.SpaceDesk.monitors() >= 1, usb.SpaceDesk.monitors())
 
 
 def certificate(folder):
@@ -334,7 +408,7 @@ def main():
         os.makedirs(os.path.join(tmp, name))
         return os.path.join(tmp, name)
     try:
-        step(structs), step(pictures), step(app_rules, folder("rules")), step(no_adb), step(no_openssl, folder("ssl")), step(page_server)
+        step(structs), step(pictures), step(app_rules, folder("rules")), step(no_adb), step(second_screen), step(no_openssl, folder("ssl")), step(page_server)
         if IS_WIN:
             t = WinTools(folder("deck"))
             step(adb_places, folder("adb")), step(certificate, folder("cert"))
