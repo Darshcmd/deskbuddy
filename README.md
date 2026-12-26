@@ -165,9 +165,11 @@ The tablet needs no internet. The Mac fetches the weather once a day, about 4 KB
 | Same Wi-Fi (encrypted, paired once over the cable) | yes | yes |
 | Bluetooth (paired once) | yes | no, too slow |
 
-Dictation, voice commands and the app tiles work over all three. Dictation runs offline on the Mac, in English; for other languages pick a cloud engine in the dashboard, or install whisper with `python3 laptop/install.py --stt`.
+Pull the cable out and deskbuddy moves to Bluetooth by itself: 8 seconds in our test, up to about two minutes if the tablet has been away. A request then takes about 64 ms, and the link used under 0.3% of the Mac's processor, even with music playing.
 
-It is a real app on both sides, opens by itself after a restart, and follows the tablet's own brightness slider.
+Dictation, voice commands and the app tiles are built for all three. Dictation runs offline on the Mac, in English; for other languages pick a cloud engine in the dashboard, or install whisper with `python3 laptop/install.py --stt`.
+
+It is a real app on both sides, opens by itself after a restart, and follows the tablet's own brightness slider. It clears a lock screen that is only a swipe; behind a PIN or pattern it waits, because the Deck controls your Mac.
 
 ## Install
 
@@ -184,11 +186,11 @@ ANDROID_SDK=/path/to/android-sdk sh android/build.sh
 adb install -r android/deskbuddy.apk
 ```
 
-Plug the tablet in once and open deskbuddy on it: that pairs the two. For life without a cable, also pair the tablet with the Mac in Bluetooth settings and allow Bluetooth for deskbuddy when macOS asks. For the second screen, install BetterCast on both.
+Plug the tablet in once and open deskbuddy on it: that pairs the two. For life without a cable, also pair the tablet with the Mac in Bluetooth settings and allow Bluetooth for deskbuddy if macOS asks. The tablet may then be listed as "not connected"; that is normal, deskbuddy opens its own connection once the cable is out. For the second screen, install BetterCast on both.
 
 The characters are skin files in [`characters/`](characters). Add one from the dashboard's **Skins** page. They are drawn by [`design/make_characters.py`](design/make_characters.py).
 
-**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). The Bluetooth road has passed its tests with a simulated radio, not yet with a real tablet. On Linux, or with a phone, follow the [original Chip guide](docs/CHIP.md).
+**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). Both run without a cable over Bluetooth: the face, music card, visualizer, Deck page and games were checked that way. Speech over Bluetooth has only been checked with a recording, not with the tablet's own microphone. On Linux, or with a phone, follow the [original Chip guide](docs/CHIP.md).
 
 ### On Windows
 
