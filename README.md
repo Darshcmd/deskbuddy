@@ -1,0 +1,191 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="laptop/logo/deskbuddy-dark.png">
+    <img src="laptop/logo/deskbuddy-light.png" width="260" alt="deskbuddy logo: two glowing blue pixel eyes and a small smile on a black screen, above the name">
+  </picture>
+</p>
+
+<h3 align="center">Your old tablet has been sitting in a drawer, thinking about what it did.<br>Give it eight jobs.</h3>
+
+<p align="center"><img src="docs/img/doodles/01-eight-jobs.png" width="860" alt="An octopus sits on a tablet and holds a clock, the weather, a focus timer, music, a lamp, a second screen, a game controller and a padlock for the Mac"></p>
+
+<p align="center">
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#meet-the-staff">Meet the staff</a> ·
+  <a href="#one-sip-of-internet">No internet needed</a> ·
+  <a href="#install">Install</a>
+</p>
+
+## What it does
+
+### Controls your Mac
+
+<p align="center"><img src="docs/img/doodles/04-big-button.png" width="720" alt="A frog belly-flops onto a giant mute button and the Mac goes silent"></p>
+<p align="center"><img src="docs/img/screens/deck.png" width="720" alt="The Deck: buttons for media keys, mute, apps, second screen and Mission Control beside Chip's face"></p>
+
+A wall of buttons: open apps, mute, skip songs, take a screenshot, lock the screen, change volume and brightness. Add, remove and reorder them on the tablet.
+
+### Becomes a second screen
+
+<p align="center"><img src="docs/img/doodles/02-second-screen.png" width="720" alt="A cat pushes an email window off the edge of the Mac and the tablet catches it"></p>
+
+Put three fingers on the tablet, or tap the corner icon, and it is a display for the Mac through [BetterCast](https://github.com/StephenLovino/BetterCast). Switch back to deskbuddy and the creature returns, slightly offended.
+
+### Does what it is told
+
+<p align="center"><img src="docs/img/doodles/03-voice.png" width="720" alt="A panda in bed says: hey buddy, lock the Mac. The tablet listens and the Mac locks"></p>
+
+> *"Open calculator."* · *"Mute."* · *"Set brightness to 40."* · *"Set a timer for 5 minutes."* · *"Add buy milk to my list."* · *"Be grumpy."* · *"Tell me a joke."*
+
+Speech is understood on the Mac, offline. The jokes are also offline, which explains them.
+
+### Types what you say
+
+Hold its face with two fingers, talk for up to a minute, let go: the words land in whatever window is in front on the Mac. Slide away to cancel.
+
+### Dances to whatever the Mac is playing
+
+<p align="center"><img src="docs/img/screens/visualizer.gif" width="720" alt="Draco the dragon bounces between columns of blocks that follow the music"></p>
+
+Eight visualizer styles; tap to change. The character on duty bounces to the bass, even with the Mac muted. When music plays he puts on headphones, and when you type he types too. deskbuddy counts key presses, never which keys, and the sound is drawn, never recorded.
+
+### Warns you before the meeting does
+
+The tablet reads its own calendar and speaks up ten minutes and one minute before the next event. The **Day** page also holds sticky notes: write them on the tablet, say *"note, call the bank"*, or send one from the Mac's Buddy menu.
+
+<p align="center"><img src="docs/img/screens/day.png" width="720" alt="The Day page: today's events above coloured sticky notes"></p>
+
+### Changes the whole desk in one tap
+
+| Mode | On the Mac | On the tablet |
+|---|---|---|
+| **Study** | pauses the music, stays awake | starts a focus timer, goes quiet |
+| **Movie** | dark mode, stays awake | dims to a clock, goes quiet |
+| **Meeting** | pauses the music, stays awake | shows the clock and the next event, goes quiet |
+| **Music** | sound on, plays | opens the visualizer |
+| **Sleep** | pauses the music, screen off | the dimmest clock, goes quiet |
+
+Tap again and both go back to how they were.
+
+### Becomes a clock when you leave
+
+<p align="center"><img src="docs/img/screens/ambient.png" width="720" alt="A full-screen clock with the date, the weather, the next event, the song and a note"></p>
+
+After 15 quiet minutes, or whenever you ask, a big clock takes over with the next event, the song and your latest note. It redraws once a minute.
+
+### And the rest of the shift
+
+<table>
+  <tr>
+    <th width="50%">Clock, weather and air quality</th>
+    <th width="50%">Focus timer, countdown, stopwatch</th>
+  </tr>
+  <tr>
+    <td><img src="docs/img/screens/clock.png" alt="A big clock over the weather for the next hours"></td>
+    <td><img src="docs/img/screens/timer.png" alt="A focus timer counting down in a green ring"></td>
+  </tr>
+  <tr>
+    <th>How the Mac is feeling</th>
+    <th>Types along with you</th>
+  </tr>
+  <tr>
+    <td><img src="docs/img/screens/mac.png" alt="Rings for processor, memory, graphics and battery above network speed, free storage and a card with the song and its cover"></td>
+    <td><img src="docs/img/screens/face.png" alt="Chip typing on a tiny laptop above a bar with the time, weather and Mac stats"></td>
+  </tr>
+  <tr>
+    <th>Lamp, to-do list, reminders, breathing</th>
+    <th>Games, for the exact length of a build</th>
+  </tr>
+  <tr>
+    <td><img src="docs/img/screens/tools.png" alt="The tools page"></td>
+    <td><img src="docs/img/screens/games.png" alt="The games page: catch the star, reaction, tic-tac-toe, pairs and more"></td>
+  </tr>
+  <tr>
+    <th>Moods, including Grumpy</th>
+    <th>Hats, glasses, one eyepatch</th>
+  </tr>
+  <tr>
+    <td><img src="docs/img/screens/moods.png" alt="The moods page"></td>
+    <td><img src="docs/img/screens/wear.png" alt="The wardrobe page"></td>
+  </tr>
+</table>
+
+**Works upright too:**
+
+<p align="center"><img src="docs/img/screens/upright.png" width="860" alt="The clock, the Deck, the character picker and the Mac's stats with the tablet upright"></p>
+
+## Meet the staff
+
+Thirty characters, plus **Chip**, the original pair of glowing eyes, who is still the boss.
+
+<p align="center"><img src="docs/img/cast.gif" width="900" alt="Chip and thirty shaded pixel characters, each busy with its own animation"></p>
+
+| Name | Last performance review | Name | Last performance review |
+|---|---|---|---|
+| **Mochi**, cat | Moonwalks away from responsibility. | **Draco**, dragon | Small flames only. Agreed in writing. |
+| **Kage**, ninja | We have no record of attendance. | **Bolt**, robot | Passed the captcha. Nobody asked how. |
+| **Nox**, owl | Took the night shift. Won't give it back. | **Crabby**, crab | Moves projects sideways. |
+| **Bao**, panda | Drinks the tea. Does not share it. | **Oni**, demon | Lovely on the phone. |
+| **Astro**, astronaut | Remote worker. Very. | **Lotl**, axolotl | Regrows limbs and optimism. |
+| **Merlin**, wizard | You shall not pass code review. | **Ember**, fox | Headbangs in meetings. |
+| **Inky**, octopus | Eight jobs, one salary. | **Percy**, knight | Squeaks when nodding. |
+| **Boo**, ghost | Excellent attendance, impossible to prove. | **Ruckus**, wrestler | Retired twice. Still doing push-ups. |
+| **Ribbit**, frog | Sings. Was asked not to. | **Byte**, computer | Older than the office. |
+| **Zorp**, alien | Here to observe. Stayed for the snacks. | **Webby**, spider | Works on the web. |
+| **Pip**, penguin | Dressed for the meeting. Every meeting. | **Jack**, pumpkin | Peaks in October. |
+| **Dusk**, vigilante moth | Fights crime, but only near lamps. | **Volt**, speedster | Fast. Out of battery by ten. |
+| **Nova**, star | Off duty since the big bang. | **Ronin**, samurai | Between projects. Honourably. |
+| **Bjorn**, viking | Raided the office fridge. | **Cog**, brass robot | Runs on tea. Clashes with Bao. |
+| **Salty**, pirate | Pays for all software. | **Rex**, dinosaur | Short arms, long emails. |
+
+Swipe up on the tablet to change who is on duty:
+
+<p align="center"><img src="docs/img/screens/cast.png" width="720" alt="The character picker"></p>
+
+Everyone knows 96 moves, and you pick them. Movement glides at about 30 drawings a second, then drops to 12 when nothing is happening, so the tablet gets to rest. On the Mac, nothing is measured unless the tablet asks: the bridge sits still until then.
+
+<p align="center"><img src="docs/img/moves.gif" width="560" alt="Chip hops, dances, wears sunglasses, sips tea, rides a rocket and moonwalks"></p>
+
+## One sip of internet
+
+<p align="center"><img src="docs/img/doodles/05-one-sip.png" width="720" alt="A penguin crosses a tightrope from the Mac to the tablet carrying a bucket of weather"></p>
+
+The tablet needs no internet. The Mac fetches the weather once a day, about 4 KB, and passes it on by whichever road is open:
+
+| Road | Face, Deck, voice | Second screen |
+|---|:---:|:---:|
+| USB cable | yes | yes |
+| Same Wi-Fi (encrypted, paired once over the cable) | yes | yes |
+| Bluetooth (paired once) | yes | no, too slow |
+
+Dictation, voice commands and the app tiles work over all three. Dictation runs offline on the Mac, in English; for other languages pick a cloud engine in the dashboard, or install whisper with `python3 laptop/install.py --stt`.
+
+It is a real app on both sides, opens by itself after a restart, and follows the tablet's own brightness slider.
+
+## Install
+
+<p align="center"><img src="docs/img/doodles/06-drawer.png" width="640" alt="A cat fishes an old tablet out of a drawer of forgotten gadgets"></p>
+
+You need a Mac with Python 3.12+, Node.js 18+, Xcode's command line tools, a JDK and `adb`, plus an Android 7+ tablet with USB debugging on. Building the tablet app also needs an Android SDK folder with `build-tools/34.0.0` and `platforms/android-28`.
+
+```bash
+git clone https://github.com/Darshcmd/deskbuddy.git
+cd deskbuddy
+python3 laptop/install.py
+sh mac/build.sh
+ANDROID_SDK=/path/to/android-sdk sh android/build.sh
+adb install -r android/deskbuddy.apk
+```
+
+Plug the tablet in once and open deskbuddy on it: that pairs the two. For life without a cable, also pair the tablet with the Mac in Bluetooth settings and allow Bluetooth for deskbuddy when macOS asks. For the second screen, install BetterCast on both.
+
+The characters are skin files in [`characters/`](characters). Add one from the dashboard's **Skins** page. They are drawn by [`design/make_characters.py`](design/make_characters.py).
+
+**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). The Bluetooth road has passed its tests with a simulated radio, not yet with a real tablet. On Linux or Windows, or with a phone, follow the [original Chip guide](docs/CHIP.md).
+
+## Credits
+
+- Inspired by [Shriaman2005/deskbuddy](https://github.com/Shriaman2005/deskbuddy) by Aman Shrivastava, where Chip was born. This project grew out of it: Chip's art and part of the engine come from there, under the MIT license.
+- The drawings follow the style of [Ian Xiaohei Illustrations](https://github.com/helloianneo/ian-xiaohei-illustrations) by Ian, with our own staff doing the work. They are drawn by [`design/doodles.py`](design/doodles.py).
+
+MIT, see [LICENSE](LICENSE).

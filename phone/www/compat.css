@@ -1,0 +1,33 @@
+/* made by design/make_compat.py */
+html.nogap #strip > * { margin-bottom: 1.8vmin; }
+html.nogap #dots > * + * { margin-left: 1.4vmin; }
+html.nogap #strip > * + * { margin-left: 2.4vmin; }
+html.nogap #strip .pod > * + * { margin-left: 2vmin; }
+html.nogap .cp > * + * { margin-top: 1vmin; }
+html.nogap .cp.now .big > * + * { margin-left: 1.8vmin; }
+html.nogap .hr > * + * { margin-top: .6vmin; }
+html.nogap .cp.air > * + * { margin-top: 1.6vmin; }
+html.nogap .aq > * + * { margin-left: 1.6vmin; }
+html.nogap .meter > * + * { margin-left: .7vmin; }
+html.nogap .sun > * + * { margin-left: 3.4vmin; }
+html.nogap #s-laptop > * + * { margin-top: 6vmin; }
+html.nogap .media > * + * { margin-left: 2.8vmin; }
+html.nogap .ctl > * + * { margin-left: 1.2vmin; }
+html.nogap .lap-off > * + * { margin-top: 2vmin; }
+html.nogap .viz-info > * + * { margin-top: .6vmin; }
+html.nogap .fv > * + * { margin-top: 1vmin; }
+html.nogap .f-dots > * + * { margin-left: 1.8vmin; }
+html.nogap .f-side > * + * { margin-top: 2.4vmin; }
+html.nogap .t-tabs button > * + * { margin-left: 1.4vmin; }
+html.nogap .f-body > * + * { margin-top: 2.4vmin; }
+html.nogap .f-set > * + * { margin-top: 2.4vmin; }
+html.nogap .cycle > * + * { margin-left: 1vmin; }
+html.nogap .goal > * + * { margin-top: 1.2vmin; }
+html.nogap #tpill > * + * { margin-left: 1.4vmin; }
+html.nogap #drawer > * + * { margin-top: 4vmin; }
+html.nogap .tile > * + * { margin-top: 1.2vmin; }
+html.nogap .toggles > * { margin: calc(2.4vmin / 2); }
+@media (orientation: portrait) { html.nogap .rings > * { margin: calc(6vmin / 2); } }
+html.nogap #app.pixel #strip .pod > * + * { margin-left: 2.4vmin; }
+html.nogap #s-laptop > * + * { margin-top: 3.6vmin; }
+@media (orientation: portrait) { html.nogap #app .rings > * + * { margin-left: 3vmin 8vmin; } }

@@ -1,0 +1,2468 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>deskbuddy</title>
+<link rel="icon" href="/logo/deskbuddy-dark.png">
+<script>
+  // the theme before the first paint: the one picked on this page, else the system's
+  (() => {
+    let t = null;
+    try { t = localStorage.getItem("deskbuddy.theme"); } catch (e) { /* storage blocked */ }
+    if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #000; --side: #000; --panel: #0b0b0b; --sunk: #050505; --hover: #131313; --active: #1b1b1b;
+  --line: #1d1d1d; --line2: #2e2e2e; --fg: #f3f3f3; --soft: #c9c9c9; --muted: #8e8e8e;
+  --accent: #2ee6f2; --accent-soft: #0d3a3d; --track: #2e2e2e; --track-line: #666; --knob: #9a9a9a; --knob-on: #000;
+  --good: #4ade80; --warn: #f5c04a; --warn-line: #5a4716; --bad: #ff6b6b; --bad-ink: #131313; --bad-line: #5c2222; --shadow: rgba(0, 0, 0, .6);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f5f4; --side: #efefed; --panel: #fff; --sunk: #f5f5f4; --hover: #e6e6e3; --active: #dcdcd8;
+  --line: #e6e6e3; --line2: #cfcfcb; --fg: #111; --soft: #333; --muted: #5f5f5f;
+  --accent: #00737b; --accent-soft: #c9ecee; --track: #c8c8c4; --track-line: #797976; --knob: #fff; --knob-on: #fff;
+  --good: #15803d; --warn: #a16207; --warn-line: #e8d39a; --bad: #c62828; --bad-ink: #fff; --bad-line: #efb4b4; --shadow: rgba(0, 0, 0, .18);
+}
+:root { --chip: #2ee6f2; --custom: #2ee6f2; --page-width: 760px; --mono: ui-monospace, "Ubuntu Mono", "SF Mono", Menlo, Consolas, monospace; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { background: var(--bg); }
+body { margin: 0; color: var(--fg); background: var(--bg); font: 15px/1.45 system-ui, "Ubuntu", "Cantarell", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); }
+code { font-family: var(--mono); font-size: .92em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:root[data-theme="dark"] .only-light, :root[data-theme="light"] .only-dark { display: none !important; }
+
+/* ---------- layout: the sidebar of topics and one page at a time */
+.shell { display: flex; align-items: flex-start; min-height: 100vh; }
+.side {
+  position: sticky; top: 0; flex: none; width: 272px; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
+  padding: 20px 16px 16px; background: var(--side); border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line2) transparent;
+}
+.brand { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.brand-logo img { width: 68px; height: auto; display: block; }
+.brand-meta { display: flex; flex-direction: column; align-items: flex-start; }
+.brand b { font-size: 15px; font-weight: 600; line-height: 20px; }
+.chip.topic-toggle { display: none; }
+.topic-list { display: flex; flex-direction: column; gap: 16px; }
+.search { position: relative; display: block; }
+.search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.field, .search input {
+  width: 100%; min-height: 40px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--sunk);
+  color: var(--fg); font-size: 14px; min-width: 0;
+}
+.search input { padding-left: 36px; background: var(--panel); }
+::placeholder { color: var(--muted); opacity: 1; }
+.navwrap { display: flex; flex-direction: column; gap: 12px; }
+.navgrp { display: flex; flex-direction: column; gap: 2px; }
+.navlabel { padding: 0 12px 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.nav {
+  display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 8px 12px; border-radius: 8px;
+  color: var(--soft); text-decoration: none; font-size: 14px; line-height: 20px;
+}
+.nav svg { flex: none; }
+.nav:hover { background: var(--hover); color: var(--fg); }
+.nav[aria-current="page"] { background: var(--active); color: var(--fg); font-weight: 500; }
+.nomatch { margin: 0; padding: 0 12px; font-size: 13px; color: var(--muted); }
+.sidestatus { display: inline-flex; align-items: center; min-height: 24px; color: var(--muted); text-decoration: none; font-size: 13px; }
+.sidestatus:hover { color: var(--fg); text-decoration: underline; }
+.status { display: flex; align-items: center; gap: 6px; }
+.status .dot, .conn .st-head i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--muted); }
+.status[data-state="online"] .dot { background: var(--good); }
+.status[data-state="connecting"] .dot, .status[data-state="paused"] .dot { background: var(--warn); }
+.status[data-state="offline"] .dot { background: var(--bad); }
+
+.main { flex: 1; min-width: 0; padding: 0 40px; }
+.topbar { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; max-width: var(--page-width); margin: 0 auto; padding: 16px 0 8px; }
+.updbar { margin-right: auto; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; border-radius: 10px;
+  border: 1px solid var(--line2); font-size: 13.5px; color: var(--soft); }
+.updbar b { color: var(--fg); font-weight: 500; }
+.updbar .chip { min-height: 30px; padding: 4px 12px; }
+a.chip { text-decoration: none; }
+#upd-notes { margin: 0; padding: 10px 12px; max-height: 260px; overflow: auto; border-radius: 10px; background: var(--sunk);
+  border: 1px solid var(--line); font-family: inherit; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft); }
+.themebtn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 12px; border-radius: 8px;
+  border: 1px solid var(--line2); background: transparent; font-size: 14px;
+}
+.themebtn:hover { border-color: var(--muted); }
+.page { max-width: var(--page-width); margin: 0 auto; padding: 0 0 72px; display: flex; flex-direction: column; gap: 32px; }
+.phead h1 { margin: 0; font-size: 28px; font-weight: 600; line-height: 1.2; }
+.phead p { margin: 8px 0 0; max-width: 640px; color: var(--muted); }
+
+/* ---------- groups: a heading over a boxed list of rows */
+details.fold { border: 1px solid var(--line); border-radius: 14px; }
+details.fold > summary { display: flex; align-items: center; gap: 12px; padding: 16px 20px; }
+details.fold > summary .txt { flex: 1; min-width: 0; }
+details.fold > .foldbody { display: flex; flex-direction: column; gap: 24px; padding: 4px 16px 16px; }
+.grp { display: flex; flex-direction: column; gap: 8px; }
+.grp > h2 { margin: 0; padding: 0 4px; font-size: 14px; font-weight: 600; }
+.grp > .gnote { margin: -4px 0 0; padding: 0 4px; font-size: 13px; color: var(--muted); }
+.grp > .blocked { display: none; margin: 0; padding: 14px 20px; border: 1px dashed var(--line2); border-radius: 14px; font-size: 13.5px; color: var(--muted); }
+.grp.dim > .panel { display: none; }
+.grp.dim > .blocked { display: block; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.panel > * { padding: 12px 20px; }
+.panel > :not(:first-child) { border-top: 1px solid var(--line); }
+.panel > .flush { padding: 0; }
+
+/* ---------- rows, switches, sliders, choices */
+.row { display: flex; align-items: center; gap: 8px 20px; min-height: 60px; margin: 0; cursor: pointer; }
+.row .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row .txt b { font-weight: 500; font-size: 15px; }
+.row .txt small { color: var(--muted); font-size: 13px; }
+.row.big .txt b { font-size: 16px; font-weight: 600; }
+.panel > .row.sub { padding-left: 44px; }
+.row.sub.dim { display: none; }
+.dim { opacity: .45; }
+.grp.dim { opacity: 1; }
+.row.nocap { opacity: .45; cursor: default; }
+.row .only { align-self: flex-start; margin-top: 2px; font-size: 11.5px; font-style: normal; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line2); color: var(--muted); }
+.row.range, .row.choice, .row.multi { cursor: default; flex-wrap: wrap; }
+.row.range .txt, .row.choice .txt { flex: 1 1 200px; }
+.row.range .ctl { display: flex; align-items: center; gap: 12px; max-width: 100%; }
+.row.range .ctl input { width: 220px; min-width: 0; }
+.row.range output { flex: none; min-width: 72px; text-align: right; font-family: var(--mono); font-size: 13px; color: var(--soft); }
+.row.multi { flex-direction: column; align-items: stretch; gap: 12px; }
+.sw {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 13px;
+  background: var(--track); box-shadow: inset 0 0 0 1px var(--track-line); cursor: pointer; transition: background-color .15s;
+}
+.sw::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--knob); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); transition: transform .15s, background .15s;
+}
+.sw:checked { background: var(--accent); box-shadow: none; }
+.sw:checked::after { transform: translateX(18px); background: var(--knob-on); }
+.sw:disabled { cursor: default; }
+input[type=range] { accent-color: var(--accent); cursor: pointer; margin: 0; }
+input[type=range]:disabled { cursor: default; }
+.picker { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line2); border-radius: 8px; background: none; cursor: pointer; }
+.pick, .seg, .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* buttons: plain outline; pressed or primary = inverted; danger = red outline */
+.chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 4px 12px; border-radius: 8px;
+  border: 1px solid var(--line2); background: transparent; color: var(--fg); font-size: 14px; white-space: nowrap;
+}
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="false"] { color: var(--soft); }
+.chip[aria-pressed="true"], .chip.go { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+.chip.danger { color: var(--bad); border-color: var(--bad-line); }
+.chip.danger:hover { border-color: var(--bad); }
+.chip:disabled { opacity: .4; cursor: default; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.hint { margin: 0; color: var(--muted); font-size: 13px; }
+.warnbox { margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--warn-line); color: var(--soft); font-size: 13.5px; }
+.warnbox b:first-child { color: var(--warn); font-weight: 600; }
+.lbl { display: block; font-weight: 500; font-size: 15px; }
+.sublbl { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+.blk { display: flex; flex-direction: column; gap: 12px; }
+.socs { display: flex; gap: 14px; }
+.soc { color: var(--fg, inherit); display: inline-flex; opacity: .8; }
+.soc:hover { opacity: 1; }
+.manual { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; }
+.manual .txt { flex: 1 1 260px; }
+#lp-manual .manual, #conn-wiz .manual { padding: 12px; border: 1px solid var(--line2); border-radius: 8px; }
+.manual .txt small { display: block; color: var(--muted); font-size: 13px; }
+.chip.manbtn { gap: 0; white-space: normal; text-align: center; }
+.line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.line > input { flex: 1 1 220px; }
+.line > label { flex: none; width: 80px; color: var(--soft); font-size: 13.5px; }
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+.chev { flex: none; color: var(--muted); transition: transform .15s; }
+details[open] .chev { transform: rotate(180deg); }
+.panel > details { padding: 0; }
+.panel > details > summary { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 12px 20px; }
+.panel > details > summary:focus-visible { outline-offset: -3px; }
+.panel > details > summary .txt { flex: 1; min-width: 0; }
+.panel > details > .body { display: flex; flex-direction: column; gap: 12px; padding: 0 20px 18px; }
+
+/* ---------- appearance: accent swatches, eye styles, headphone cards, previews */
+.swatches { display: flex; flex-direction: column; gap: 12px; }
+.swb { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 64px; padding: 8px 4px; border: 0; border-radius: 8px; background: transparent; }
+.swb i { width: 30px; height: 30px; border-radius: 50%; transition: box-shadow .15s; }
+.swb span { font-size: 13px; color: var(--muted); }
+.swb[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--fg); }
+.swb[aria-pressed="true"] span { color: var(--fg); }
+.swb:hover span { color: var(--fg); }
+.eyes { display: flex; flex-direction: column; gap: 12px; }
+.eyes.paused .styles { opacity: .45; }
+.styles { display: grid; grid-template-columns: repeat(auto-fit, minmax(144px, 1fr)); gap: 8px; }
+.styles .chip { display: flex; flex-direction: column; align-items: stretch; justify-content: start; padding: 8px; text-align: left; white-space: normal; }
+.styles .chip b { display: block; font-weight: 600; font-size: 14px; }
+.styles .chip small { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.styles .chip[aria-pressed="true"] { background: var(--active); color: var(--fg); border-color: var(--accent); }
+.eye-preview { display: block; width: 100%; height: auto; border-radius: 4px; image-rendering: pixelated; }
+.phones { display: flex; flex-direction: column; gap: 12px; }
+.phones .styles .chip .look { margin: 0; }
+.look { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; margin: 4px 0; border-radius: 10px; background: #000; border: 1px solid var(--line2); }
+.look iframe { position: absolute; left: 0; top: 0; width: 640px; height: 360px; border: 0; transform-origin: 0 0; pointer-events: none; background: #000; }
+
+/* ---------- gaze map */
+.gaze { display: flex; flex-direction: column; gap: 10px; }
+.gaze svg { display: block; width: 100%; height: auto; border-radius: 12px; background: var(--sunk); border: 1px solid var(--line); user-select: none; -webkit-user-select: none; }
+.gaze.off svg { filter: grayscale(1); opacity: .35; pointer-events: none; }
+.gaze .miss { display: none; }
+.gaze.off .miss { display: block; }
+.gaze.dim { display: none; }
+.gaze .mon { fill: var(--panel); stroke: var(--line2); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.gaze .mon.pri { stroke: var(--muted); }
+.gaze .lbl { fill: var(--soft); text-anchor: middle; font-family: var(--mono); }
+.gaze .lbl.sub { fill: var(--muted); }
+.gaze .body { fill: #000; stroke: var(--chip); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.gaze .scr { fill: #000; }
+.gaze .eye { fill: var(--chip); }
+.gaze .cur { fill: var(--fg); }
+.gaze .grab { cursor: grab; touch-action: none; }
+.gaze .grab.on { cursor: grabbing; }
+.gaze .grab .hit { fill: transparent; }
+
+/* ---------- sleep */
+.sleephead { display: flex; flex-direction: column; gap: 14px; }
+.sleephead .big { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
+.sleephead .big b { font-family: var(--mono); font-weight: 500; font-size: 22px; }
+.sleephead .big span { color: var(--muted); font-size: 13.5px; }
+.timeline { position: relative; height: 30px; margin-bottom: 20px; border-radius: 8px; background: var(--sunk); border: 1px solid var(--line); }
+.timeline .span { position: absolute; top: 0; bottom: 0; background: var(--accent-soft); }
+.timeline .now { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--fg); z-index: 1; }
+.timeline .ticks { position: absolute; left: 0; right: 0; top: 100%; display: flex; justify-content: space-between; margin-top: 4px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; background: var(--accent-soft); border: 1px solid var(--line2); }
+.legend i.now { width: 2px; border: 0; border-radius: 0; background: var(--fg); }
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.times label { display: flex; flex-direction: column; gap: 6px; color: var(--soft); font-size: 13px; }
+.times input { font-family: var(--mono); font-size: 16px; }
+
+/* ---------- dock */
+.dockmock { display: flex; flex-wrap: wrap; gap: 10px; }
+.pod { flex: 1 1 190px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--sunk); border: 1px solid var(--line); }
+.pod > small { color: var(--muted); font-size: 12.5px; }
+.pod > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.pod .chip[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+
+/* ---------- attention, AI agents, apps */
+.attn ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.attn li { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; color: var(--soft); min-width: 0; }
+.attn li time { flex: none; width: 66px; color: var(--muted); font-size: 12.5px; }
+.attn li b { flex: none; font-weight: 600; color: var(--fg); }
+.attn li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attn li.none { color: var(--muted); }
+.attn .kind { flex: none; font-size: 11.5px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line2); color: var(--muted); }
+.applist { display: flex; flex-direction: column; }
+.applist:empty::before { content: "No apps yet. They show up here once they've sent a notification."; padding: 16px 20px; color: var(--muted); font-size: 13.5px; }
+.applist > .none { padding: 16px 20px; color: var(--muted); font-size: 13.5px; }
+.app { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; min-height: 64px; padding: 12px 20px; }
+.app + .app { border-top: 1px solid var(--line); }
+.app .nm { flex: 1 1 200px; min-width: 0; }
+.app .nm b { display: block; font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .nm small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.app .ai { font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line2); color: var(--soft); margin-left: 8px; vertical-align: 1px; }
+.app select { flex: none; min-height: 36px; padding: 6px 10px; border-radius: 9px; background: var(--sunk); border: 1px solid var(--line2); color: var(--fg); font-size: 13.5px; }
+.app select.set { border-color: var(--fg); }
+
+/* ---------- weather place */
+.place { display: flex; flex-direction: column; gap: 12px; }
+.place .cur { margin: 0; color: var(--soft); font-size: 14.5px; }
+.place .find { display: flex; flex-wrap: wrap; gap: 8px; }
+.place .find input { flex: 1 1 240px; }
+.place ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.place ul:empty { display: none; }
+.place li button { width: 100%; justify-content: flex-start; }
+.place li small { color: var(--muted); margin-left: 6px; }
+.place .none { margin: 0; color: var(--muted); font-size: 13px; }
+
+/* ---------- dictation */
+.stt .cur { color: var(--muted); font-size: 13px; }
+.stt .langs { max-height: 200px; overflow: auto; display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
+.stt .langs .chip { min-height: 32px; padding: 4px 11px; font-size: 13px; }
+.stt .langs .chip.off { opacity: .45; }
+.stt .warn { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--warn-line); color: var(--soft); font-size: 13px; }
+.stt .missing { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; opacity: .6; font-size: 12.5px; margin: 4px 0; }
+.stt .missing b { font-weight: 500; flex: none; min-width: 130px; }
+.stt code { font-size: 11.5px; color: var(--soft); word-break: break-all; user-select: all; }
+.stt .res { display: block; color: var(--muted); font-size: 13px; }
+.stt .res.ok { color: var(--good); }
+.stt .res.bad { color: var(--bad); }
+
+/* ---------- skins */
+.mk .step { display: flex; flex-direction: column; gap: 12px; }
+.mk h3 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; font-weight: 500; }
+.mk h3 i {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid var(--line2); font: 500 12.5px/1 var(--mono); font-style: normal; color: var(--soft);
+}
+.mk textarea {
+  display: block; width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--sunk); border: 1px solid var(--line2); color: var(--soft);
+  font: 12.5px/1.45 var(--mono); resize: vertical;
+}
+.mk ol.howto { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
+.mk input[type=file] { max-width: 100%; color: var(--soft); font-size: 13.5px; }
+.mk input[type=file]::file-selector-button {
+  min-height: 36px; padding: 6px 14px; margin-right: 12px; border-radius: 9px; background: transparent; border: 1px solid var(--line2); color: var(--fg); cursor: pointer;
+}
+.mk .res-head { margin: 0; font-weight: 600; }
+.mk .res-head.good { color: var(--good); }
+.mk .res-head.bad { color: var(--bad); }
+.mk ol.errs { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--soft); }
+.mk ol.errs code { color: var(--fg); font-size: 12px; overflow-wrap: anywhere; }
+.mk ol.errs span, .mk ol.errs small { overflow-wrap: anywhere; }
+.mk ol.errs small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+.mk details { color: var(--soft); font-size: 13px; }
+.mk details summary { color: var(--muted); }
+.mk details ul { margin: 6px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+#mk-out { display: flex; flex-direction: column; gap: 10px; }
+.skin-row { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 0; flex-wrap: wrap; }
+.skin-row + .skin-row, .hp-maker + .skin-row, .skin-row + .hp-maker { border-top: 1px solid var(--line); }
+.skin-row .txt { flex: 1; min-width: 140px; }
+.skin-row b { display: block; font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
+.skin-row small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.skin-row .tag { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 6px; border: 1px solid var(--line2); color: var(--soft); }
+.skin-row .ask { color: var(--bad); font-size: 13.5px; }
+.skin-row input, .mk .name input { flex: 1; min-width: 140px; min-height: 36px; padding: 6px 10px; border-radius: 9px; background: var(--sunk); border: 1px solid var(--line2); color: var(--fg); max-width: 320px; }
+.mk .name { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--soft); }
+.hp-maker { display: flex; flex-direction: column; gap: 14px; padding: 14px 0 16px; }
+.mk .empty { margin: 0; color: var(--muted); font-size: 13.5px; }
+
+/* ---------- connections */
+.conn.mask dd.sens, .conn.mask #conn-why, .conn.mask #conn-msg, .conn.mask #conn-nets, .conn.mask #conn-ip, .conn.mask #conn-pre, .conn.mask #conn-origin { filter: blur(6px); user-select: none; transition: filter .15s; }
+.conn.mask #conn-ip::placeholder { color: transparent; }
+.conn.mask .ph-ip { filter: blur(6px); user-select: none; transition: filter .15s; }
+#conn-phones { display: flex; flex-direction: column; gap: 10px; }
+.ph { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; border-radius: 10px; background: var(--sunk); border: 1px solid var(--line); }
+.ph.active { border-color: var(--line2); }
+.ph .who { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ph .nm { align-self: flex-start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--fg); font: 500 15px/1.3 inherit; font-family: inherit; text-align: left; cursor: text; overflow-wrap: anywhere; }
+.ph .nm:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+.ph input.nm { padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); width: 100%; max-width: 260px; }
+.ph small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.ph .badge { flex: none; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line2); color: var(--muted); font-size: 12px; }
+.ph .badge.good { color: var(--good); border-color: var(--good); }
+.ph .badge.warn { color: var(--warn); border-color: var(--warn); }
+.ph .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+#conn-phones .none { color: var(--muted); font-size: 13.5px; margin: 0; }
+#conn-phask { margin-top: 10px; }
+#conn-pc, #conn-laptop { display: flex; flex-direction: column; gap: 12px; }
+#conn-pc .acts, #conn-laptop .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+#conn-pc pre { margin: 0; }
+#conn-pc .auto, #conn-laptop .auto { display: flex; align-items: center; gap: 14px; justify-content: space-between; }
+#conn-pc .auto .txt, #conn-laptop .auto .txt { display: flex; flex-direction: column; gap: 2px; }
+#conn-pc .auto small, #conn-pc .hint, #conn-laptop .auto small, #conn-laptop .hint { color: var(--muted); font-size: 12.5px; margin: 0; }
+#conn-ready ol { margin: 0 0 8px; padding-left: 20px; color: var(--soft); font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
+.conn .st { display: flex; flex-direction: column; gap: 8px; }
+.conn .st-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.conn .st.down .st-head i { background: var(--bad); }
+.conn .st.up .st-head i { background: var(--good); }
+.conn .st.wait .st-head i { background: var(--warn); }
+.conn .st-head span { flex: 1; font-weight: 600; font-size: 18px; }
+#conn-eye { background: transparent; border-color: var(--line2); color: var(--fg); }
+#conn-eye:hover { border-color: var(--muted); }
+.conn .st-why { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.conn .st-why:empty { display: none; }
+.conn dl { display: grid; grid-template-columns: minmax(112px, 152px) minmax(0, 1fr); gap: 8px 16px; margin: 4px 0 0; padding: 12px 16px; border-radius: 8px;
+  background: var(--sunk); border: 1px solid var(--line); font-size: 13px; }
+.conn dl:empty { display: none; }
+.conn dt { color: var(--muted); }
+.conn dd { margin: 0; color: var(--fg); overflow-wrap: anywhere; }
+.conn dd small { color: var(--muted); font-size: 12px; }
+.conn dd code, .conn .cmd { font: 12.5px/1.45 var(--mono); color: var(--fg); }
+.conn dd.good { color: var(--good); } .conn dd.warn { color: var(--warn); } .conn dd.bad { color: var(--bad); }
+.conn pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--sunk); border: 1px solid var(--line); color: var(--soft);
+  font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.conn .ipline { display: flex; gap: 8px; flex: 1 1 260px; justify-content: flex-end; }
+.conn .ipline input { flex: 1 1 auto; max-width: 240px; font-family: var(--mono); }
+.conn input[type=number] { width: 140px; font-family: var(--mono); }
+.conn .nets { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.conn .nets .chip b { font-weight: 400; color: var(--muted); }
+.conn .nets .none { color: var(--muted); font-size: 13.5px; }
+.conn .row.netrow { flex-direction: column; align-items: stretch; gap: 12px; cursor: default; }
+.conn .ask { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--bad-line); color: var(--soft); font-size: 13.5px; }
+.conn .count { font-family: var(--mono); font-size: 18px; color: var(--fg); }
+.conn .code { letter-spacing: .12em; font-family: var(--mono); }
+.conn .step { margin: 0; color: var(--soft); font-size: 13.5px; }
+.linkbox { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--good); background: var(--sunk); font-size: 14px; }
+.linkbox code { font-size: 18px; user-select: all; }
+ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px; display: flex; flex-direction: column; gap: 4px; }
+.conn .cmdbox { padding: 10px 12px; border-radius: 10px; background: var(--sunk); border: 1px solid var(--line2); overflow-wrap: anywhere; user-select: all; }
+#conn-wiz { display: flex; flex-direction: column; gap: 12px; }
+#conn-wiz:empty { display: none; }
+
+/* ---------- toast */
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; z-index: 9;
+  max-width: calc(100vw - 32px); padding: 10px 16px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: 14px; box-shadow: 0 8px 28px var(--shadow);
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.bad { background: var(--bad); color: var(--bad-ink); }
+#reset.armed { background: var(--bad); border-color: var(--bad); color: var(--bad-ink); }
+
+@media (max-width: 820px) {
+  .shell { position: relative; flex-direction: column; align-items: stretch; }
+  .side { position: static; width: auto; height: auto; overflow: visible; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; gap: 8px; }
+  .brand { padding: 0; }
+  .brand-logo img { width: 48px; }
+  .chip.topic-toggle { display: flex; justify-content: space-between; min-height: 44px; }
+  .topic-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .topic-toggle[aria-expanded="false"] + .topic-list { display: none; }
+  .topic-list { gap: 12px; }
+  .nav { min-height: 44px; }
+  .main { padding: 0 16px; }
+  .topbar { padding: 0; }
+  .themebtn { position: absolute; top: 12px; right: 16px; }
+  .updbar { margin-top: 8px; flex-wrap: wrap; }
+  .page { padding-top: 16px; gap: 24px; }
+  .panel > * { padding-left: 16px; padding-right: 16px; }
+  .panel > details > summary, .panel > details > .body { padding-left: 16px; padding-right: 16px; }
+  .panel > .row.sub { padding-left: 32px; }
+  .times { grid-template-columns: 1fr; }
+  .conn dl { grid-template-columns: 1fr; gap: 2px; }
+  .conn dd { margin-bottom: 6px; }
+}
+@media (max-width: 480px) {
+  #eye-styles { grid-template-columns: minmax(0, 1fr); }
+  #eye-styles .chip:has(.eye-preview) { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: start; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sw, .sw::after, .swb i, .chev, #toast { transition: none; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+  <div class="brand">
+    <a class="brand-logo" href="#appearance" aria-label="Chip settings">
+      <img class="only-dark" src="/logo/deskbuddy-dark.png" alt="">
+      <img class="only-light" src="/logo/deskbuddy-light.png" alt="">
+    </a>
+    <div class="brand-meta">
+      <b>Settings</b>
+      <a class="sidestatus" href="#connections" title="Open Connections">
+        <span class="status" id="status" role="status">
+          <i class="dot" aria-hidden="true"></i><span id="st-main">Checking</span>
+        </span>
+      </a>
+    </div>
+  </div>
+  <button type="button" class="chip topic-toggle" id="topic-toggle" aria-expanded="false" aria-controls="topic-list">
+    Settings topics
+    <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6-6"/></svg>
+  </button>
+  <div class="topic-list" id="topic-list">
+    <label class="search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"/></svg>
+      <input type="search" id="nav-q" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false">
+    </label>
+    <nav class="navwrap" id="nav" aria-label="Settings topics"></nav>
+    <p class="nomatch" id="nav-none" hidden></p>
+  </div>
+</aside>
+<main class="main">
+  <div class="topbar">
+    <div class="updbar" id="upd-bar" hidden><span>Chip <b id="upd-bar-v"></b> is available</span><a class="chip go" href="#about">See what's new</a></div>
+    <button type="button" class="themebtn" id="theme-btn">
+      <svg class="only-dark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      <svg class="only-light" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+      <span id="theme-txt">Light</span>
+    </button>
+  </div>
+  <div id="pages"></div>
+</main>
+</div>
+<div id="toast" role="status"></div>
+
+<script src="/preview/pack.js"></script>
+<script src="/preview/player.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // ---------------------------------------------------------------- pages
+  // One page per topic, each a list of groups (a heading over a boxed list of rows). A group with `needs` is replaced by
+  // a line saying what to turn on while that switch is off; a row with `needs` is indented under the switch it depends on
+  // and hidden while it is off. Every input keeps its data-k / id, so the code further down finds it on any page.
+  const sw = (k, label, help = "", needs = "") => ({ k, label, help, needs });
+  const big = (k, label, help) => ({ k, label, help, needs: "", big: true });
+  const range = (k, label, min, max, step, unit, needs = "", unless = false) => ({ k, label, min, max, step, unit, needs, unless, range: true });
+  const choice = (k, label, help, options, needs = "") => ({ k, label, help, options, needs });  // a row of buttons, one per value
+  const raw = (html) => ({ raw: html });
+  const IDLE = [["curious", "Curious"], ["happyBlip", "Happy"], ["suspicious", "Suspicious"], ["look", "Look around"],
+    ["wink", "Wink"], ["whistle", "Whistle"], ["sneeze", "Sneeze"], ["peek", "Peek"], ["spin", "Spin"],
+    ["wiggle", "Wiggle"], ["smirkBlip", "Smirk"], ["yawn", "Yawn (away)"], ["bored", "Bored (away)"], ["nod", "Nod off (away)"],
+    ["dance", "Dance"], ["bounce", "Bounce"], ["starStruck", "Star-struck"], ["peekaboo", "Peekaboo"], ["glitchOut", "Glitch"],
+    ["float", "Float"], ["sparkle", "Petals"], ["hiccup", "Hiccup"], ["disco", "Disco"], ["tiltHead", "Tilt"],
+    ["laugh", "Laugh"], ["kiss", "Kiss"], ["sing", "Sing"], ["moonwalk", "Moonwalk"], ["swing", "Swing"], ["coolShades", "Shades"], ["lightbulb", "Idea"], ["question", "Question"], ["sipTea", "Tea"], ["eatCookie", "Cookie"], ["robot", "Robot"], ["gaming", "Gaming"], ["reading", "Reading"], ["twirl", "Twirl"], ["detective", "Detective"]];
+  const SWATCHES = [["cyan", "Cyan", "#2ee6f2"], ["terracotta", "Terracotta", "#ee9358"], ["sage", "Sage", "#b4d38c"], ["violet", "Violet", "#a78bfa"],
+    ["rose", "Rose", "#f472b6"], ["amber", "Amber", "#f5c04a"], ["sky", "Sky", "#6cb8ff"], ["custom", "Custom", "var(--custom)"]];
+  const CHEV = `<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6-6"/></svg>`;
+  const summary = (title, sub) => `<summary><span class="txt"><b class="lbl">${title}</b><small class="sublbl">${sub}</small></span>${CHEV}</summary>`;
+  const TS = (title, sub, fix) => `<details>${summary(esc(title), esc(sub))}<div class="body"><p class="hint" style="color:var(--soft);font-size:14px">${fix}</p></div></details>`;
+  const turnOn = (what, page) => `Turn on ${what}${page ? ` on the <a href="#${page}">${page[0].toUpperCase() + page.slice(1)}</a> page` : " above"} to change these.`;
+
+  // the bits of markup the code below fills in (all text from the pack, the bridge or the user goes in via esc() or textContent)
+  const SWATCH_HTML = `<div class="swatches"><span><b class="lbl">Accent colour</b><small class="sublbl">Eyes, glow and every colour in the pack's art, derived from this one</small></span>` +
+    `<div class="pick" role="group" aria-label="Accent colour">` + SWATCHES.map(([v, label, c]) =>
+      `<button class="swb" data-k="accent" data-v="${v}" aria-pressed="false"><i style="background:${c}"></i><span>${label}</span></button>`).join("") + `</div></div>`;
+  const EYES_HTML = `<div class="eyes" id="eyes"><b class="lbl">Eye style</b>` +
+    `<p class="warnbox" id="eyes-skin" hidden><b>A custom skin is on,</b> so Chip's own looks are paused. Use “Back to Chip's own look” on the <a href="#skins">Skins</a> page to switch them on again.</p>` +
+    `<div class="styles" id="eye-styles" role="group" aria-label="Eye style"></div></div>`;
+  const PUPIL_HTML = `<div class="row choice sub" id="pupil-row" hidden><span class="txt"><b>Pupil size</b><small>The dark centre that follows your cursor</small></span>` +
+    `<div class="pick" id="pupil-pick"></div></div>`;
+  const PHONES_HTML = `<div class="phones" id="phones"><span><b class="lbl">Default headphones</b>` +
+    `<small class="sublbl">Worn when following is off, or when the skin has no headphones of its own</small></span><div class="styles" id="phones-pick"></div></div>`;
+  // the monitor setup (filled in by the gaze map code): hidden with the mouse-follow toggle off, and with pupils off
+  const GAZE_HTML = `<div class="gaze off" id="gaze" data-needs="showPupils"><span><b class="lbl">Where the phone sits</b>` +
+    `<small class="sublbl">Arrange your screens in Settings, Displays the way they sit on your desk, then drag Chip to where the phone really is.</small></span>` +
+    `<p class="warnbox miss"><b>The GNOME extension isn't running.</b> Run laptop/install.sh, then log out and back in.</p>` +
+    `<svg id="gaze-map" role="img" aria-label="Your screens and where the phone sits"></svg></div>`;
+  const SLEEP_HTML = `<div class="sleephead">` +
+    `<div class="big"><b id="sl-range">11:00 PM → 6:30 AM</b><span id="sl-len"></span></div>` +
+    `<div class="timeline" id="timeline" aria-hidden="true"><i class="now" id="tl-now"></i>` +
+    `<div class="ticks"><span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>12 AM</span></div></div>` +
+    `<div class="legend" aria-hidden="true"><span><i></i>Asleep</span><span><i class="now"></i>Now</span></div>` +
+    `<div class="times"><label>Goes to sleep<input type="time" class="field" data-k="sleepAt" required></label>` +
+    `<label>Wakes up<input type="time" class="field" data-k="wakeAt" required></label></div>` +
+    `<div class="chips" id="presets" role="group" aria-label="Sleep presets"></div></div>`;
+  const DOCK = [
+    ["Time & outside", [["dockTime", "Time"], ["dockWeather", "Weather"], ["dockAqi", "AQI"]]],
+    ["Laptop", [["dockCpu", "CPU"], ["dockLaptopTemp", "Temp"], ["dockLaptopBattery", "Battery"]]],
+    ["Phone", [["dockPhoneBattery", "Battery"], ["dockPhoneTemp", "Temp"]]],
+  ];
+  const DOCK_HTML = `<div class="dockmock">` + DOCK.map(([name, items]) =>
+    `<div class="pod" role="group" aria-label="${name}"><small>${name}</small><div>` +
+    items.map(([k, label]) => `<button class="chip" data-k="${k}" aria-pressed="true">${label}</button>`).join("") +
+    `</div></div>`).join("") + `</div>`;
+  const PLACE_HTML = `<div class="place"><p class="cur" id="place-cur"></p><form class="find" id="place-form">` +
+    `<input type="search" class="field" id="place-q" placeholder="Search a city, e.g. Mumbai" autocomplete="off" aria-label="Search for a city">` +
+    `<button class="chip go" id="place-go">Search</button></form><ul id="place-res"></ul><p class="none" id="place-none" hidden></p>` +
+    `<div class="acts"><button class="chip" id="place-reset" type="button">Use the default place</button></div></div>`;
+  const SKIN_STEPS = `<div class="step"><h3><i>1</i>Make a face for any character</h3>` +
+    `<ol class="howto"><li>Click <b>Copy prompt</b> below.</li>` +
+    `<li>Paste it into any AI chat (ChatGPT, Gemini, Claude…).</li>` +
+    `<li>Under it, describe your character, pet or yourself, and attach any pictures or art. Name it if you like.</li>` +
+    `<li>Download the JSON file the AI makes (or copy its code block).</li>` +
+    `<li>Upload it in step 2, check it, then click <b>Use on Chip</b>.</li></ol>` +
+    `<textarea id="mk-prompt" readonly rows="6" aria-label="Master prompt for your AI chat">Loading the prompt…</textarea>` +
+    `<div class="acts"><button class="chip go" id="mk-copy" disabled>Copy prompt</button></div>` +
+    `<p class="hint">Works for phones and tablets, landscape or portrait. Your photos go only to that chatbot; Chip only receives the finished JSON.</p></div>` +
+    `<div class="step"><h3><i>2</i>Upload the result</h3><input type="file" id="mk-file" accept=".json,application/json,text/plain" aria-label="Skin JSON file">` +
+    `<textarea id="mk-paste" rows="3" spellcheck="false" placeholder="…or paste the JSON your AI sent" aria-label="Paste the skin JSON"></textarea>` +
+    `<div class="acts"><button class="chip" id="mk-check">Check it</button></div></div>` +
+    `<div class="step" id="mk-result" hidden><h3><i>3</i>Result</h3><div id="mk-out"></div></div>`;
+  const SKIN_LIST = `<div class="blk"><div id="mk-list"></div><div class="acts"><button class="chip" id="mk-own">Back to Chip's own look</button></div></div>`;
+  const STT_ENGINES = `<p class="hint">Phone: offline, about 6 s a sentence, and the laptop stays free. Laptop: offline, about 2 s, with a bigger model. ` +
+    `Cloud API: the fastest, but your audio goes to the provider.</p>`;
+  const STT_PHONE = `<p class="hint" data-stt-show="phone">Needs the phone's speech engine: once, in Termux on the phone, run <code>bash ~/deskbuddy/stt-setup.sh</code> ` +
+    `(about 10 minutes, optional). Without it, pick Laptop or Cloud API.</p>`;
+  const STT_LANG = `<div class="blk"><span><b class="lbl">Language</b><small class="sublbl cur" id="stt-cur"></small></span>` +
+    `<label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20"/></svg>` +
+    `<input type="search" id="stt-q" placeholder="Search languages, e.g. Hindi or ja" autocomplete="off" aria-label="Search languages" style="background:var(--sunk)"></label>` +
+    `<div class="langs" id="stt-langs"></div><div class="warn" id="stt-warn" hidden></div></div>`;
+  const STT_LAPTOP = `<div class="blk"><span><b class="lbl">Model</b><small class="sublbl">Bigger models understand more but are slower. Automatic uses small, or base in fast mode.</small></span>` +
+    `<div class="seg" id="stt-models"></div><div id="stt-missing"></div></div>`;
+  const STT_CLOUD = `<div class="blk"><span><b class="lbl">Provider</b></span><div class="seg" id="stt-providers"></div>` +
+    `<div id="stt-model-pick" class="seg"></div>` +
+    `<div class="line" id="stt-model-free" hidden><label for="stt-model">Model</label><input type="text" class="field" id="stt-model" placeholder="e.g. whisper-1" autocomplete="off" spellcheck="false"></div>` +
+    `<div class="line" id="stt-url-row" hidden><label for="stt-url">Base URL</label><input type="text" class="field" id="stt-url" placeholder="https://my-server.example/v1" autocomplete="off" spellcheck="false"></div>` +
+    `<small class="res bad" id="stt-url-bad" hidden>The URL must start with https://</small>` +
+    `<div class="line" id="stt-region-row" hidden><label for="stt-region">Region</label><input type="text" class="field" id="stt-region" placeholder="e.g. westeurope" autocomplete="off" spellcheck="false"></div></div>` +
+    `<div class="blk"><div class="line"><label for="stt-key">API key</label><input type="password" class="field" id="stt-key" placeholder="Paste a key to replace it" autocomplete="new-password" spellcheck="false">` +
+    `<button class="chip go" id="stt-save">Save</button><button class="chip" id="stt-clear">Clear</button></div>` +
+    `<small class="res" id="stt-keystate"></small>` +
+    `<p class="hint">Keys are kept only on this laptop (<code>~/.config/deskbuddy/secrets.json</code>, owner-only) and are never sent to the phone or shown again.</p></div>`;
+  const STT_TEST = `<div class="row"><span class="txt"><b>Test the engine</b><small class="priv" id="stt-priv"></small></span>` +
+    `<span class="res" id="stt-res"></span><button class="chip" id="stt-test">Test</button></div>`;
+  const ATTN_TRY = `<div class="row"><span class="txt"><b>Test the alert</b><small>Blinks and plays the sound once, the way a real alert would</small></span>` +
+    `<button class="chip" id="torch-test">Test</button></div>` +
+    `<div class="attn"><b class="lbl">Recent alerts</b><ul id="attn-log"><li class="none">No alerts yet</li></ul></div>`;
+  // the Connections page: link status, actions, the pairing wizard (all dynamic text goes through esc() or textContent)
+  const CONN_TOP = `<div class="blk"><p class="warnbox" id="conn-origin" hidden></p>` +
+    `<div class="st" id="conn-st"><div class="st-head"><i></i><span id="conn-main">Checking…</span>` +
+    `<button class="chip" id="conn-eye" aria-pressed="true">Show details</button></div>` +
+    `<p class="st-why" id="conn-why"></p><dl id="conn-dl"></dl></div>` +
+    `<div class="acts"><button class="chip go" id="conn-open-add" hidden>Add phone</button><button class="chip" id="conn-reconnect">Reconnect</button><button class="chip" id="conn-find">Find phone</button>` +
+    `<button class="chip" id="conn-checks">Run checks</button></div>` +
+    `<p class="hint" id="conn-msg" hidden></p><pre id="conn-pre" hidden></pre></div>` +
+    `<div class="row range"><label class="txt" for="conn-ip"><b>Phone's address</b><small>Set it by hand when Find phone can't see it</small></label>` +
+    `<span class="ipline"><input type="text" class="field" id="conn-ip" inputmode="decimal" placeholder="e.g. 192.168.1.9" autocomplete="off" spellcheck="false">` +
+    `<button class="chip" id="conn-setip">Set IP</button></span></div>`;
+  const CONN_PHONES = `<div class="blk"><div id="conn-phones"></div><div id="conn-phask" hidden></div></div>` +
+    `<details id="conn-ready">${summary("Get the phone ready to connect", "Steps on the phone, before you switch to it")}<div class="body">` +
+    `<ol><li>Same Wi-Fi as the laptop.</li><li>Open Termux (Chip starts by itself), or type <code>chip-start</code>.</li>` +
+    `<li>Leave Termux in the background, and set the battery to Unrestricted.</li><li>Press <b>Switch to this phone</b> (or Reconnect).</li></ol>` +
+    `<p class="hint">If it says “key mismatch”, Termux was reset on that phone: use <b>Pair again</b>.</p></div></details>`;
+  const CONN_ADD = `<details id="conn-rep">${summary("Add phone", "Pair a phone with this laptop")}<div class="body">` +
+    `<p class="hint">The new phone is trusted only after you type the code it shows. Do this on your home Wi-Fi.</p>` +
+    `<div id="conn-forget"><button class="chip danger" id="conn-forget-btn">Disconnect this phone…</button></div><div id="conn-ask" hidden></div>` +
+    `<div id="conn-wiz"></div></div></details>`;
+  const CONN_PC = `<div class="blk" id="conn-pc"><div class="acts"><button class="chip" id="pc-restart">Restart Chip on the phone</button>` +
+    `<button class="chip danger" id="pc-stop">Stop Chip on the phone…</button></div>` +
+    `<p class="hint" id="pc-off" hidden>The phone isn't connected, so these can't reach it. Open Termux on the phone (or press Reconnect above).</p>` +
+    `<div id="pc-ask" hidden></div><p class="hint" id="pc-msg" hidden></p><pre id="pc-out" hidden></pre>` +
+    `<label class="auto"><span class="txt"><b>Start Chip when the phone starts</b>` +
+    `<small>Needs the Termux:Boot app. Off: Chip starts when you open Termux (or type <code>chip-start</code>).</small></span>` +
+    `<input type="checkbox" class="sw" id="pc-auto" disabled></label>` +
+    `<p class="hint">On the phone itself, in Termux: <code>chip-restart</code> restarts Chip, <code>chip-stop</code> stops it and the connection, <code>chip-start</code> starts it again.</p></div>`;
+  // the one-page manual for this laptop's OS (GET /manual.pdf): the commands for when the dashboard can't open
+  let MAN_OS = "PDF";  // set from GET /bridge (loadBridge): the bridge serves this OS's manual
+  const MANUAL_BTN = () => `<a class="chip manbtn" href="/manual.pdf" download>Download the manual (<span class="man-os">${MAN_OS}</span>)</a>`;
+  const manualBox = (title, text) => `<div class="manual"><span class="txt"><b>${title}</b><small>${text}</small></span>${MANUAL_BTN()}</div>`;
+  const CONN_MANUAL = manualBox("Keep a copy of Chip's manual",
+    "One page of setup and restart commands for when you can't open the dashboard.");
+  const CONN_LAPTOP = `<div class="blk" id="conn-laptop"><div class="acts"><button class="chip" id="lp-restart">Restart Chip</button>` +
+    `<button class="chip danger" id="lp-stop">Stop Chip…</button></div>` +
+    `<div id="lp-ask" hidden></div><p class="hint" id="lp-msg" hidden></p>` +
+    `<label class="auto"><span class="txt"><b>Start Chip when the laptop starts</b>` +
+    `<small id="lp-auto-sub">Off: Chip runs only after you start it by hand.</small></span>` +
+    `<input type="checkbox" class="sw" id="lp-auto" disabled></label>` +
+    `<p class="hint">This dashboard is part of Chip, so it closes while Chip is stopped. To start Chip, in a terminal: <code id="lp-cmd">python3 laptop/chip.py start</code></p>` +
+    `<div id="lp-manual" hidden>${manualBox("Chip won't start after a reboot", "This dashboard won't open until you start Chip yourself. Download the manual now: it has the command to start Chip, and to switch this back on.")}</div></div>`;
+  const CONN_NETS = `<div class="row netrow sub" data-needs="linkHomeOnly"><span class="txt"><b>Home networks</b>` +
+    `<small>Chip only connects (and only scans) on these. “wired” means a cable. Up to 10.</small></span>` +
+    `<div class="nets" id="conn-nets"></div></div>`;
+  // what to do on the phone itself, shown before and during pairing and after it
+  const PHONE_PREP = `<p class="step"><b>First, on the new phone:</b> install <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener">Termux</a> ` +
+    `and <a href="https://f-droid.org/packages/com.termux.api/" target="_blank" rel="noopener">Termux:API</a> from F-Droid (the same source for both: mixing sources breaks them; the Play Store's Termux is outdated). ` +
+    `Open Termux once, then do step 1 below.</p>` +
+    `<p class="step"><b>Then allow the permissions</b> (Android Settings, Apps, then the app, Permissions). Do it before pairing: each one switches on a feature, and Chip never grants them for you.</p>` +
+    `<ul class="perms"><li><b>Termux, Microphone:</b> dictation (hold Chip with two fingers and speak).</li>` +
+    `<li><b>Termux, Notifications:</b> keeps Termux's notification, which holds the wake lock so the link survives a dark screen.</li>` +
+    `<li><b>Termux and Termux:API, Battery: Unrestricted:</b> Chip stays connected when the screen is off.</li>` +
+    `<li><b>Termux:API, Location:</b> the phone's Wi-Fi name, for “Only on home networks” and finding the phone by itself. Without it, those two are greyed.</li>` +
+    `<li><b>Termux:API, Modify system settings:</b> screen brightness. Only for a phone that is Chip's own screen.</li>` +
+    `<li><b>Termux:API, Notifications:</b> lets it show its own errors instead of failing silently.</li></ul>` +
+    `<p class="hint">Battery, torch and spoken replies need no extra permission, but Termux:API must have been opened once.</p>`;
+  // shown with the wizard, before and during pairing: the usual reasons it gets stuck
+  const PHONE_TROUBLE = `<details>${summary("Trouble connecting?", "Common problems when adding a phone")}<div class="body">` +
+    TS("The command fails in Termux, or the phone can't download the setup", "“Connection refused”, a timeout, or nothing happens", `The phone and laptop must be on the same home Wi-Fi (guest, office and hotspot-isolated networks block it). Allow Python through the laptop's firewall on private networks; on Linux and Windows the wizard shows the exact command (<code>ufw</code>, <code>netsh</code>). If it says <b>port busy</b>, close the other program and start pairing again.`) +
+    TS("Setup stops while installing packages", "pkg errors, “unable to locate package”, signature errors", `Termux and Termux:API must both come from F-Droid. Uninstall both and reinstall from F-Droid, open Termux once, run <code>pkg update</code>, then paste the command again. It is safe to run again.`) +
+    TS("The phone shows no pairing code", "Setup ran but no PAIRING CODE appears", `Wait for the packages to finish (a few minutes on a slow phone). If it printed an error, fix that and paste the command again; press <b>Start pairing</b> again if the 10 minutes ran out.`) +
+    TS("“Wrong code”", "The laptop says the code doesn't match", `Type the 16 characters exactly as shown (0 and O differ). Five wrong tries cancel pairing for safety.`) +
+    TS("Paired, but the face stays blank or offline", "Link is up, nothing on the phone's screen", `Keep Termux open in the background with battery set to Unrestricted. Open <code>http://127.0.0.1:8080</code> in Chrome on the phone, or type <code>chip-start</code> in Termux. Press <b>Reconnect</b> or <b>Doctor</b> on this page.`) +
+    TS("A feature doesn't work (voice, brightness, Wi-Fi name)", "Dictation silent, brightness fixed, home-network option greyed", `Check the permission list above: Microphone for voice, Modify system settings for brightness, Location for the Wi-Fi name.`) +
+    `<p class="hint">More fixes are on the Troubleshooting page. <a href="#troubleshoot">Open Troubleshooting</a></p></div></details>`;
+  const PHONE_FACE = `<div class="linkbox"><b>Next step, on the phone</b><span>Open Chrome and go to this address (Termux on the phone shows the same box):</span>` +
+    `<code class="cmdbox cmd">http://127.0.0.1:8080</code><span>Then ⋮ → <b>Install app</b> (or “Add to Home screen”) so Chip opens full screen.</span></div>` +
+    `<p class="step"><b>More:</b> ` +
+    `Chip then opens full screen and keeps the screen on while it shows. Switch on <b>Personal phone</b> above if it's a phone you also use. ` +
+    `Open Termux to start Chip (or type <code>chip-start</code>); type <code>chip-stop</code>, or tap Exit in Termux's notification, to stop it. ` +
+    `An always-on phone can use Termux:Boot and kiFOSSk instead.</p>`;
+  const CONN_END = `<details id="conn-adv">${summary("Phone's ssh port", "Only change it if you moved sshd in Termux")}<div class="body">` +
+    `<p class="warnbox"><b>Careful.</b> A wrong port stops the tunnel, and nothing here can fix it from the phone. Use the port you gave <code>sshd -p</code>, from 1024 to 65535.</p>` +
+    `<div class="line"><label for="conn-port">Port</label><input type="number" class="field" id="conn-port" min="1024" max="65535" step="1" inputmode="numeric">` +
+    `<button class="chip" id="conn-port-save">Save</button></div></div></details>`;
+
+  const THEME_HTML = `<div class="row choice"><span class="txt"><b>Theme</b><small>Pitch black or light, for this page only. Chip's face on the phone is not affected</small></span>` +
+    `<div class="pick" id="theme-pick" role="group" aria-label="Theme"><button class="chip" data-theme-pick="system">System</button>` +
+    `<button class="chip" data-theme-pick="light">Light</button><button class="chip" data-theme-pick="dark">Dark</button></div></div>`;
+  const STORE_HTML = `<div class="blk"><span><b class="lbl">Saved on this laptop</b><small class="sublbl">The drawer toggles on the phone stay in sync with this page.</small></span>` +
+    `<code style="align-self:flex-start;padding:6px 10px;border-radius:8px;background:var(--sunk);border:1px solid var(--line);overflow-wrap:anywhere">~/.config/deskbuddy/settings.json</code></div>`;
+  const RESET_HTML = `<div class="row"><span class="txt"><b>Reset everything to defaults</b><small>Every setting on every page. Your skins and the paired phone stay</small></span>` +
+    `<button class="chip danger" id="reset">Reset…</button></div>`;
+
+  const UPDATE_HTML = `<div class="blk" id="upd"><span><b class="lbl" id="upd-head">Checking…</b><small class="sublbl" id="upd-sub"></small></span>` +
+    `<pre id="upd-notes" hidden></pre><p class="warnbox" id="upd-warn" hidden></p>` +
+    `<div class="acts"><button class="chip" id="upd-check">Check now</button><button class="chip go" id="upd-go" hidden>Update now</button>` +
+    `<a class="chip" id="upd-dl" target="_blank" rel="noopener" hidden>Download</a><a class="chip" id="upd-page" target="_blank" rel="noopener" hidden>Release page</a></div></div>`;
+
+  const SOCIAL = (href, label, d) => `<a class="soc" href="${href}" target="_blank" rel="noopener" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="${d}"/></svg></a>`;
+  const AUTHOR_HTML = `<div class="row"><span class="txt"><b>Darshcmd</b><small class="sublbl">Inspired by Shriaman2005/deskbuddy</small></span><span class="socs">` +
+    SOCIAL("https://github.com/Darshcmd/deskbuddy", "GitHub", "M12 .5a11.5 11.5 0 0 0-3.64 22.42c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z") +
+
+  const ICONS = {
+    appearance: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 3v18M12 8h6.5M12 12h9M12 16h6.5",
+    skins: "M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM9.5 9.5v2.5M14.5 9.5v2.5M9 15.5c1.8 1.2 4.2 1.2 6 0",
+    behaviour: "M3 12h4l3-7l4 14l3-7h4",
+    sleep: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z",
+    screens: "M12 3l9 5l-9 5l-9-5zM3 13l9 5l9-5",
+    dock: "M5 4h14v9H5zM4 16.5h16a1 1 0 0 1 1 1v1.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-1.5a1 1 0 0 1 1-1z",
+    clock: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7.5V12l3 2",
+    timer: "M7 3h10M7 21h10M8 3c0 4 8 5 8 9s-8 5-8 9M16 3c0 4-8 5-8 9s8 5 8 9",
+    attention: "M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+    agents: "M8 9l-4 3l4 3M16 9l4 3l-4 3M13.5 6l-3 12",
+    apps: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
+    dictation: "M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
+    connections: "M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01",
+    troubleshoot: "M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3l5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5l-2.5-.5l-.5-2.5z",
+    about: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5.5M12 7.8h.01",
+  };
+  const PAGES = [
+    { id: "appearance", nav: "Chip", title: "Appearance", desc: "How Chip looks on the phone: its colour, its size, its eyes and its headphones.", groups: [
+      { title: "Colour and light", rows: [
+        raw(SWATCH_HTML),
+        { color: true, k: "accentColor", id: "accent-custom", label: "Custom colour", help: "Pick any colour; Chip's palette follows it (very dark colours are lightened)" },
+        range("chipGlow", "Chip's glow", 0, 200, 10, "vol"),
+        range("brightnessDay", "Daytime brightness", 5, 255, 5, "pct", "", true),
+      ] },
+      { title: "Size", note: "For bigger or smaller phone screens. Chip's pixels stay square, so it grows in steps; past 100% the edges of the scenes are cut.", rows: [
+        range("faceSize", "Face size", 50, 250, 5, "vol"),
+      ] },
+      { title: "Eyes", rows: [
+        raw(EYES_HTML),
+        sw("showPupils", "Pupils", "The dark centre of each eye. Off, the eyes are plain whites with no centre"),
+        raw(PUPIL_HTML),
+        range("eyeGap", "Gap between the eyes", -14, 24, 1, "px"),
+        sw("gazeFollow", "Eyes follow the mouse", "Chip looks at your cursor on any monitor", "showPupils"),
+        raw(GAZE_HTML),
+      ] },
+      { title: "Headphones", note: "Chip wears them while music plays.", rows: [
+        sw("phonesFollowSkin", "Headphones follow the skin", "A skin that has its own headphones wears them"),
+        raw(PHONES_HTML),
+        range("phonesGap", "Gap between the ear cups", -16, 24, 1, "px"),
+      ] },
+    ] },
+    { id: "skins", nav: "Chip", title: "Skins", cls: "mk",
+      desc: "Turn your pet, yourself, a character or your own art into Chip. An AI chat does the drawing; Chip checks the result before using it.", groups: [
+      { title: "Make a new skin", rows: [raw(SKIN_STEPS)] },
+      { title: "Your skins", note: "A skin's name is what Chip calls itself: “Hi! I'm …”", rows: [raw(SKIN_LIST)] },
+    ] },
+    { id: "behaviour", nav: "Chip", title: "Behaviour", desc: "What Chip does on its own: idle habits, reactions, little scenes and reminders.", groups: [
+      { title: "When left alone", rows: [
+        sw("idle", "Idle animations", "Looks around, whistles and sneezes when left alone"),
+        choice("idleRate", "How often", "", [["rare", "Rarely"], ["normal", "Normal"], ["often", "Often"]], "idle"),
+        { multi: true, k: "idleOff", label: "Which ones", needs: "idle", options: IDLE },
+      ] },
+      { title: "Reactions", rows: [
+        sw("sounds", "Sounds", "Chirps when you tap or pet it"),
+        sw("talk", "Talking", "Reads reminders aloud (never at night)"),
+        sw("greetings", "Greetings", "Hello on start, good morning and good night"),
+        sw("hourly", "Hourly chime", "A hop and the time on the hour, 8 AM to 10 PM"),
+        sw("trackToasts", "Song pop-ups", "Shows the title when a new song starts"),
+        sw("shake", "Shake reaction", "Gets dizzy when you shake the phone"),
+      ] },
+      { title: "Scenes", rows: [
+        sw("typingScene", "Chip types along with you", "While you type on the laptop, it types on one of its own: thinks when you pause, speeds up with you, a big Enter at the end"),
+        range("typingAfter", "Once you've typed for", 3, 60, 1, "sec", "typingScene"),
+        sw("musicMode", "Music mode", "Headphones, bobbing and notes while music plays"),
+        sw("mask", "Pollution mask", "Puts one on when the AQI is 200 or worse"),
+      ] },
+      { title: "Reminders", rows: [
+        sw("laptopAlerts", "Laptop alerts", "Low battery, running hot, welcome back"),
+        sw("phoneAlerts", "Phone battery alert", "Says it's hungry at 15%"),
+        sw("behaviourTorch", "Torch", "Blinks when a timer ends, at stretch time and for laptop battery or heat warnings"),
+        sw("stretch", "Stretch reminders", "Nudges you after a long time at the laptop"),
+        range("stretchMin", "Every", 10, 180, 5, "min", "stretch"),
+      ] },
+    ] },
+    { id: "sleep", nav: "Chip", title: "Sleep", desc: "Asleep, Chip closes its eyes, dims the screen and stays quiet. A tap wakes it for 20 seconds.", groups: [
+      { rows: [big("sleep", "Sleep at night", "Follows the schedule below, every day")] },
+      { title: "Schedule", needs: "sleep", blocked: turnOn("Sleep at night"), rows: [
+        raw(SLEEP_HTML),
+        range("brightnessNight", "Screen while asleep", 0, 100, 1, "pct", "", true),
+      ] },
+      { title: "Drowsiness", rows: [
+        sw("drowsy", "Get drowsy when you're away", "Heavy eyelids and yawns when nobody has touched it and the laptop is idle or locked"),
+        range("drowsyMin", "After", 5, 240, 5, "min", "drowsy"),
+      ] },
+    ] },
+    { id: "screens", nav: "Phone screen", title: "Screens", desc: "The tabs you can swipe to on the phone, and what sits on top of them. The face is always there.", groups: [
+      { title: "Tabs", rows: [
+        sw("tabClock", "Clock & weather", "Big clock, forecast and air quality"),
+        sw("tabLaptop", "Laptop", "CPU, RAM, GPU and battery rings, music controls"),
+        sw("tabTimer", "Timer", "Focus, break and countdown"),
+        sw("tabViz", "Audio visualizer", "Opens from the Laptop tab or the swipe-up drawer"),
+      ] },
+      { title: "On the face", rows: [
+        sw("timerPill", "Timer pill", "Time left, in the corner while a timer runs"),
+        sw("focusBar", "Timer progress bar", "Thin line across the top while a timer runs"),
+        sw("dots", "Page dots", "Shows which tab you're on"),
+      ] },
+      { title: "Laptop tab", needs: "tabLaptop", blocked: turnOn("the Laptop tab"), rows: [
+        sw("ringCpu", "CPU ring"), sw("ringRam", "RAM ring"), sw("ringGpu", "GPU ring"), sw("ringBattery", "Battery ring"),
+        sw("mediaCard", "Music card", "Now playing, play/pause, volume and the visualizer button"),
+      ] },
+      { title: "Screen care", rows: [
+        sw("burnGuard", "OLED burn-in guard", "Every 3 minutes the face screen shifts by up to 2 px, in a small loop, so nothing sits on the same pixels"),
+      ] },
+    ] },
+    { id: "dock", nav: "Phone screen", title: "Dock", desc: "The floating bar along the bottom of the face.", groups: [
+      { rows: [big("dock", "Floating dock", "Time, weather and live stats under Chip")] },
+      { title: "Items", note: "Tap an item to show or hide it.", needs: "dock", blocked: turnOn("the dock"), rows: [raw(DOCK_HTML)] },
+    ] },
+    { id: "clock", nav: "Phone screen", title: "Clock & weather", desc: "The Clock tab, and the place its forecast comes from.", groups: [
+      { title: "Weather location", note: "The phone fetches the forecast and air quality for this place.", rows: [raw(PLACE_HTML)] },
+      { title: "Clock tab", needs: "tabClock", blocked: turnOn("the Clock tab", "screens"), rows: [
+        sw("clockNow", "Weather now", "Temperature, feels like, today's high and low"),
+        sw("clockHours", "Next 6 hours", "Hourly forecast with the chance of rain"),
+        sw("clockAir", "Air & sun", "AQI meter, sunrise and sunset"),
+      ] },
+    ] },
+    { id: "timer", nav: "Phone screen", title: "Timer",
+      desc: "Focus, break and countdown. You can also change these beside the timer's ring; while a timer runs the ring fills the screen, so pause it to get the controls back.", groups: [
+      { title: "Pomodoro", needs: "tabTimer", blocked: turnOn("the Timer tab", "screens"), rows: [
+        range("pomoFocus", "Focus", 1, 180, 1, "min"),
+        range("pomoShort", "Short break", 1, 60, 1, "min"),
+        range("pomoLong", "Long break", 1, 90, 1, "min"),
+        range("pomoLongEvery", "Long break after", 2, 8, 1, "n"),
+        range("pomoGoal", "Daily goal", 1, 24, 1, "n"),
+      ] },
+      { title: "Starting", needs: "tabTimer", blocked: turnOn("the Timer tab", "screens"), rows: [
+        sw("pomoAutoBreak", "Start breaks automatically", "When a focus session ends"),
+        sw("pomoAutoFocus", "Start the next focus automatically", "When a break ends"),
+      ] },
+      { title: "Focus mode", needs: "tabTimer", blocked: turnOn("the Timer tab", "screens"), rows: [
+        sw("workScene", "Focus mode on the face screen", "During a focus session the room dims, a moon comes up and Chip types away; notifications pop up muted"),
+      ] },
+    ] },
+    { id: "attention", nav: "Alerts", title: "Attention", desc: "When an AI agent or an app needs you, Chip blinks the phone's torch, plays a sound, or both, and says who.", groups: [
+      { rows: [big("torch", "Attention alerts", "Only the app's name is kept, never what the notification says")] },
+      { title: "What counts", needs: "torch", blocked: turnOn("Attention alerts"), rows: [
+        sw("torchAsk", "AI agent asks for permission or input", "Codex, Claude Code, Gemini CLI or opencode waiting for you"),
+        sw("torchDone", "AI agent finished and waiting for you", "An agent's turn has ended"),
+        sw("torchApps", "AI app notifications", "Claude, ChatGPT, Antigravity, and AI sites open in the browser"),
+        sw("notifyAllApps", "All other apps' notifications", "Every desktop notification on this PC. Fine-tune each app on the Apps page"),
+      ] },
+      { title: "How", needs: "torch", blocked: turnOn("Attention alerts"), rows: [
+        sw("alertTorch", "Blink the torch"),
+        range("torchSeconds", "For", 1, 60, 1, "sec", "alertTorch"),
+        sw("alertSound", "Play a sound", "From the phone's speaker"),
+        choice("soundStyle", "Sound", "", [["chime", "Chime"], ["beep", "Beep"], ["alarm", "Alarm"], ["ping", "Ping"]], "alertSound"),
+        range("soundSeconds", "For", 1, 60, 1, "sec", "alertSound"),
+        range("soundVolume", "Volume", 5, 100, 5, "vol", "alertSound"),
+      ] },
+      { title: "When", needs: "torch", blocked: turnOn("Attention alerts"), rows: [
+        sw("torchAway", "Only when you're away from the laptop", "Idle for a minute, or locked"),
+        sw("torchRepeat", "Keep reminding until you're back", "Stops when you use the laptop or tap Chip"),
+        range("remindEvery", "Every", 10, 300, 5, "sec", "torchRepeat"),
+        range("remindMinutes", "For up to", 1, 30, 1, "min", "torchRepeat"),
+        sw("torchNight", "Also while Chip sleeps"),
+      ] },
+      { title: "Try it", needs: "torch", blocked: turnOn("Attention alerts"), rows: [raw(ATTN_TRY)] },
+    ] },
+    { id: "agents", nav: "Alerts", title: "AI agents",
+      desc: "Press Install for each agent you want to hear from. Chip backs up existing settings files once with the .chip-bak suffix. Press Remove to turn off an agent's Chip hooks.", groups: [
+      { title: "Agents on this laptop", rows: [{ raw: `<div class="applist flush" id="agents"><div class="none">Loading…</div></div>` +
+        `<div class="acts"><button class="chip" id="agents-rescan">Look again</button></div>` +
+        `<p class="hint">Just installed an agent? Press <b>Look again</b>, then <b>Install</b>. Restart the agent to load its hooks. In Codex, review and trust both Chip hooks in <b>Settings → Hooks</b> or <code>/hooks</code> in the CLI.</p>` }] },
+      { title: "While they work", rows: [
+        sw("claudeTypeAlong", "Type along with Claude Code", "While Claude Code runs tools, Chip types too, so a laptop with no keyboard still shows work happening. Off keeps the keyboard-only count."),
+      ] },
+    ] },
+    { id: "apps", nav: "Alerts", title: "Apps",
+      desc: "Pick how each app gets your attention. Default follows the Attention page; choosing torch or sound for an app turns it on even when “All other apps” is off.", groups: [
+      { title: "Apps that sent a notification", note: "Apps show up here once they've sent one.", rows: [{ raw: `<div class="applist flush" id="applist"></div>` }] },
+    ] },
+    { id: "dictation", nav: "Laptop", title: "Dictation", cls: "stt",
+      desc: "Hold Chip with two fingers and speak: your words are typed on the laptop, in any language. Enter is never pressed, and nothing is typed while the laptop is locked.", groups: [
+      { rows: [big("dictation", "Hold with two fingers to dictate", "The mic is on only while you hold")] },
+      { title: "Speech model", needs: "dictation", blocked: turnOn("dictation"), rows: [
+        choice("dictEngine", "Runs on", "Laptop is the default and needs a local speech model. Chip uses only the selected engine.", [["laptop", "Laptop"], ["phone", "Phone"], ["cloud", "Cloud API"]]),
+        raw(`<div class="blk">${STT_ENGINES}${STT_PHONE}</div>`),
+        sw("fastDictation", "Fast mode", "A smaller model: phone about 3 s, laptop under 1 s, but weaker with Hinglish"),
+      ] },
+      { title: "Language", needs: "dictation", blocked: turnOn("dictation"), rows: [raw(STT_LANG)] },
+      { title: "Laptop model", needs: "dictation", attrs: ' data-stt-show="laptop"', blocked: turnOn("dictation"), rows: [raw(STT_LAPTOP)] },
+      { title: "Cloud provider", needs: "dictation", attrs: ' data-stt-show="cloud"', blocked: turnOn("dictation"), rows: [raw(STT_CLOUD)] },
+      { title: "Try it", needs: "dictation", blocked: turnOn("dictation"), rows: [raw(STT_TEST)] },
+    ] },
+    { id: "connections", nav: "Laptop", title: "Connections", cls: "conn",
+      desc: "Pair your phone and check its Wi-Fi connection to this laptop.", groups: [
+      { title: "Manual", rows: [raw(CONN_MANUAL)] },
+      { title: "Pairing", rows: [raw(CONN_ADD)] },
+      { title: "Status", rows: [raw(CONN_TOP)] },
+      { title: "Your phones", rows: [raw(CONN_PHONES)] },
+      { fold: "Advanced", note: "Startup, network and SSH settings", groups: [
+      { title: "Chip on the phone", rows: [raw(CONN_PC)] },
+      { title: "This laptop", rows: [raw(CONN_LAPTOP)] },
+      { title: "This phone", rows: [
+        sw("personalPhone", "Personal phone", "A phone you also use: Chip never changes its screen brightness and hides the app buttons. Chip runs as an installed web app (open Termux first)"),
+      ] },
+      { title: "Link", rows: [
+        sw("linkPaused", "Pause the link", "Closes the tunnel and stops looking for the phone"),
+        sw("linkAutoFind", "Find the phone when it moves", "Scans this Wi-Fi's /24 for the phone's key if its address stops answering"),
+        sw("linkHomeOnly", "Only on home networks", "Never scan or connect elsewhere (cafés, hotspots)"),
+        raw(CONN_NETS),
+        range("linkKeepAlive", "Keep-alive", 5, 60, 5, "sec"),
+        range("linkRetry", "Retry every", 5, 60, 5, "sec"),
+      ] },
+      { title: "Phone's ssh port", rows: [raw(CONN_END)] },
+      ] },
+    ] },
+    { id: "troubleshoot", nav: "Laptop", title: "Troubleshooting", desc: "Every error Chip can show and how to fix it yourself. Tap a problem to open its fix. Or use the search box on the left.", groups: [
+      { title: "Check everything at once", rows: [raw(`<div class="row"><span class="txt"><b>Run the doctor</b><small>Checks the laptop, the Wi-Fi link and Termux, and prints a fix next to every failed check</small></span><a class="chip" href="#connections">Open Connections</a></div>`)] },
+      { title: "Phone setup and Termux:API", rows: [
+        raw(TS("Red \u201cTermux:API Error: Connection refused\u201d notification", "Opens the Termux:API app with a Java stack trace", `Termux:API answered after the command had already given up, so it had nothing to connect back to. It is harmless, but it means the app is slow to wake. Open the <b>Termux:API</b> app once, then set <b>Settings, Apps, Termux:API, Battery: Unrestricted</b> (also for Termux). Allow all its permissions and notifications, run <code>pkg upgrade termux-api</code> in Termux, then check <code>termux-battery-status</code> prints JSON with <code>percentage</code>.`)),
+        raw(TS("Battery, torch or voice don't work", "Chip runs but shows no battery, torch or speech", `Termux:API must be installed from F-Droid (same source as Termux, never mixed with Play Store builds) and opened once. In Termux run <code>termux-battery-status</code>; if it hangs, force-stop Termux:API and retry.`)),
+        raw(TS("Termux and Termux:API won't work together", "Signature or version errors, app not found", `Both must come from the same source (F-Droid). Mixing F-Droid, GitHub and Play Store builds breaks the shared signature. Uninstall both and install both from F-Droid.`)),
+        raw(TS("Screen brightness never changes", "Brightness slider has no effect on the phone", `Only on a phone that is Chip's own screen: <b>Settings, Apps, Termux:API, Modify system settings</b>, allow it. On a personal phone, Chip never changes brightness on purpose (see Connections, Personal phone).`)),
+        raw(TS("Setup script says \u201cTermux:API did not answer\u201d", "The check at the end of setup.sh timed out", `The first call starts the app and can be slow. Open Termux:API, set battery to Unrestricted, run <code>termux-battery-status</code> until it answers, then run setup again.`)),
+        raw(TS("PulseAudio isn't running, or alert sounds and the mic are silent", "Sounds, mic and dictation dead after a reboot", `In Termux: <code>pkg install pulseaudio</code>. Chip clears a stale PulseAudio pid file by itself on the next dictation or alert. If it still fails, run <code>pkill pulseaudio</code> in Termux and try again.`)),
+        raw(TS("Chip doesn't start after a reboot (laptop start-at-login is off)", "The dashboard doesn't open after you log in", `You switched off <b>Start Chip when the laptop starts</b> (This laptop card). The manual (<b>Download the manual</b> at the top of Connections, or <code>docs/manual/</code> in the Chip folder) has every command. Start it by hand: <code>python3 laptop/chip.py start</code> (Windows: <code>py -3 laptop\\chip.py start</code>), or switch it back on with <code>python3 laptop/chip.py autostart on</code>.`)),
+        raw(TS("Chip doesn't start by itself after a phone reboot", "Face stays blank until Termux is opened", `Open Termux (it starts Chip), or for an always-on phone install <b>Termux:Boot</b> from F-Droid, open it once, then run <code>./deploy.sh</code> on the laptop.`)),
+        raw(TS("Permission prompts to grant", "What Chip needs from Android", `Termux: Microphone (dictation), Notifications allowed, Battery Unrestricted. Termux:API: Battery Unrestricted, and Modify system settings only for brightness control. Chip never grants these for you.`)),
+      ] },
+      { title: "Connection and pairing", rows: [
+        raw(TS("Chip goes offline when the phone screen turns off", "Link drops after a minute or two", `Set <b>Termux</b> (and Termux:Boot, kiFOSSk) to <b>Battery: Unrestricted</b>. Keep Termux's notification; it holds the wake lock. Its Exit button stops Chip.`)),
+        raw(TS("\u201cThe phone isn't answering\u201d (not found)", "Status says offline, the bridge keeps looking", `Is Termux open and the phone on the same Wi-Fi? Use <b>Reconnect</b> or <b>Find phone</b> on the Connections page, or type the phone's address under Advanced. A router restart can give the phone a new address; auto-find handles that unless turned off.`)),
+        raw(TS("\u201cKey mismatch\u201d", "Something answers, but with the wrong ssh key", `A different device is at that address, or Termux was reinstalled or reset. Nothing is connected. If it is your phone, use <b>Connections, Add phone</b>. Do not delete known_hosts by hand.`)),
+        raw(TS("Switched phone says key mismatch", "Switch to this phone works, then the phone shows Key mismatch", `Termux was reset or reinstalled on that phone, so its ssh key changed. Press <b>Set up again</b> on that phone in <b>Your phones</b> (or <b>Pair again</b>), run the command in Termux and type the code. Nothing is trusted without the code.`)),
+        raw(TS("\u201cNo phone is paired yet\u201d", "First start, nothing pinned", `Open <b>Add phone</b> on the Connections page and follow the wizard: run the setup command in Termux, then type the code the phone shows.`)),
+        raw(TS("\u201cPaused\u201d or \u201cnot a home network\u201d", "The link deliberately stays down", `Turn off <b>Pause the link</b>, or add this Wi-Fi to your home networks (Connections), or turn off <b>Only on home networks</b>.`)),
+        raw(TS("Pairing: the phone can't download the setup", "Termux can't reach the laptop's pairing port", `Allow Python through the firewall on private networks. On Linux and Windows the wizard shows the exact command (<code>ufw</code>, <code>netsh</code>) for this pairing only. If it says <b>port busy</b>, close the other program using that port and try again.`)),
+        raw(TS("Pairing: the laptop can't find the phone", "Scanning finds nothing", `Both must be on the same Wi-Fi. Guest and office networks isolate devices: use your home Wi-Fi or the phone's hotspot. Pairing refuses open (password-less) Wi-Fi on purpose.`)),
+        raw(TS("Pairing: \u201cno ssh key\u201d or \u201cno network\u201d", "The wizard stops at the first step", `No key: run <code>laptop/install.py</code> (or <code>ssh-keygen -t ed25519</code>). No network: connect the laptop to Wi-Fi first.`)),
+        raw(TS("Pairing: wrong code or \u201ctoo many wrong codes\u201d", "Pairing cancelled", `Type the exact characters the phone shows. After several wrong tries the wizard cancels for safety; start Add phone again.`)),
+        raw(TS("Phone's files are out of date or the deploy failed", "Doctor says files differ or failed", `Run <code>./deploy.sh</code> (or <code>python3 -I laptop/deploy.py</code>) and read its error. Chip also redeploys by itself once the tunnel comes up. The face page reloads within a minute; close and reopen the kiosk app to force it.`)),
+        raw(TS("\u201cFace page isn't checking in\u201d", "Tunnel is up but the face is blank", `Open the Chip app (kiFOSSk) or <code>http://127.0.0.1:8080</code> in Chrome on the phone. In Termux run <code>chip-start</code>.`)),
+        raw(TS("Settings or buttons refuse with \u201cforbidden\u201d", "Link changes do nothing", `Link settings can only be changed on the dashboard at <code>http://127.0.0.1:8765</code>, never from the phone or another address.`)),
+      ] },
+      { title: "Dictation", rows: [
+        raw(TS("\u201cI didn't hear anything\u201d, \u201ctoo short\u201d, \u201ccouldn't make out any words\u201d", "Chip shows this after you let go", `Hold Chip with two fingers for the whole sentence, speak close to the mic, and check the Microphone permission for Termux.`)),
+        raw(TS("\u201cThe laptop is locked\u201d", "Nothing is typed", `By design, nothing is typed while the laptop is locked. Unlock it and dictate again.`)),
+        raw(TS("\u201cNo API key set\u201d / \u201cThe provider rejected the API key\u201d", "Cloud engine only", `Add or fix the key in the Cloud provider section. Keys live only in <code>~/.config/deskbuddy/secrets.json</code> and are never shown again.`)),
+        raw(TS("\u201cProvider quota or rate limit reached\u201d", "Cloud engine only", `Your plan's limit is used up. Wait, upgrade the plan, or switch to the Phone or Laptop engine.`)),
+        raw(TS("\u201cCan't reach the provider\u201d or \u201ctook too long\u201d", "Cloud engine or a slow phone", `Check the laptop's internet. On the phone engine try <b>Fast mode</b> (about 3 s). There is no fallback: if the chosen engine fails, nothing is typed.`)),
+        raw(TS("\u201cThis engine doesn't support that language\u201d", "Language mismatch", `Pick a different language under Language, or another engine.`)),
+        raw(TS("\u201cThe speech engine failed\u201d", "whisper.cpp or the provider crashed", `Phone engine: in Termux run <code>bash ~/deskbuddy/stt-setup.sh</code> (about 10 minutes, needed only for the Phone engine). Laptop engine: re-download the model under Laptop model.`)),
+        raw(TS("Nothing is typed on Windows", "Dictation text goes nowhere", `The focused window may be running as administrator. Click a normal window and try again.`)),
+        raw(TS("Nothing is typed on macOS", "Dictation text goes nowhere", `Switch on the Python that the installer named in <b>System Settings, Privacy and Security, Accessibility</b>.`)),
+        raw(TS("Nothing is typed on Linux", "Dictation text goes nowhere", `Typing on Linux needs a GNOME session and PyGObject (<code>python3-gi</code>). Run <code>python3 -I laptop/doctor.py</code>: if the Typing check fails, install python3-gi and restart the bridge.`)),
+      ] },
+      { title: "The laptop and the dashboard", rows: [
+        raw(TS("The dashboard doesn't open at 127.0.0.1:8765", "Page not found or connection refused", `The bridge isn't running. Linux: <code>systemctl --user restart deskbuddy-bridge</code>. Windows or macOS: rerun <code>laptop/install.py</code> (it restarts within 5 seconds on its own).`)),
+        raw(TS("A feature is greyed out with \u201cLinux only for now\u201d", "Setting disabled", `That feature isn't available on your operating system yet. See the “What works where” table in the README.`)),
+        raw(TS("Eyes don't follow the mouse (Linux)", "Eyes look straight ahead", `Log out and back in once after installing the GNOME extension. <code>doctor.py</code> tells you if the extension is off.`)),
+        raw(TS("AI agents card can't add Chip's hook", "An agent shows an installation error", `Check that the settings file listed on the AI agents card is writable and contains valid JSON, then press Install again. For Codex, open Settings → Hooks (or type <code>/hooks</code> in the CLI) and trust Chip's hooks after installing.`)),
+        raw(TS("An app never shows up under Apps", "List is empty", `Apps appear here only after they send a notification. Chip keeps only the app's name, never the content.`)),
+        raw(TS("My skin is rejected", "The upload or check fails", `The Skins page lists each problem with its path and fix. Correct it and upload again. Nothing is installed until the check passes.`)),
+        raw(TS("Something else is wrong", "No error on screen", `Press <b>Doctor</b> on the Connections page, or run <code>python3 -I laptop/doctor.py</code>. It checks the laptop, the Wi-Fi link and Termux, and prints a fix next to every failed check.`)),
+      ] },
+    ] },
+    { id: "about", nav: "Laptop", title: "About & Updates", desc: "Who made Chip, updates, where your settings live, and how to start over.", groups: [
+      { title: "Made by", rows: [raw(AUTHOR_HTML)] },
+      { title: "Updates", rows: [
+        sw("updateCheck", "Check for updates", "Once a day the laptop asks GitHub for the latest version of Chip. Nothing about you is sent"),
+        sw("updateBubble", "Chip mentions updates", "Chip tells you on the phone, once a day until you update", "updateCheck"),
+        raw(UPDATE_HTML),
+      ] },
+      { title: "This page", rows: [raw(THEME_HTML)] },
+      { title: "Storage", rows: [raw(STORE_HTML)] },
+      { title: "Start over", rows: [raw(RESET_HTML)] },
+    ] },
+  ];
+
+  function rowHTML(r) {
+    if (r.raw) return r.raw;
+    const needs = r.needs ? ` data-needs="${r.needs}"` : "", sub = r.needs ? " sub" : "";
+    if (r.multi) {  // a chip per option, lit when it is on (S[k] lists the ones that are off)
+      return `<div class="row multi${sub}"${needs}><span class="txt"><b>${esc(r.label)}</b>` +
+        `<small>Tap to switch one off. The last three only play when you're away</small></span><div class="pick">` +
+        r.options.map(([v, label]) => `<button class="chip" data-multi="${r.k}" data-v="${v}" aria-pressed="true">${label}</button>`).join("") +
+        `</div></div>`;
+    }
+    if (r.options) {
+      return `<div class="row choice${sub}"${needs}><span class="txt"><b>${esc(r.label)}</b>` +
+        (r.help ? `<small>${esc(r.help)}</small>` : "") + `</span><div class="pick" role="group" aria-label="${esc(r.label)}">` +
+        r.options.map(([v, label]) => `<button class="chip" data-k="${r.k}" data-v="${v}" aria-pressed="false">${label}</button>`).join("") +
+        `</div></div>`;
+    }
+    if (r.color) {
+      return `<label class="row sub" id="${r.id}"><span class="txt"><b>${esc(r.label)}</b><small>${esc(r.help)}</small></span>` +
+        `<input type="color" class="picker" data-k="${r.k}"></label>`;
+    }
+    if (r.range) {
+      const id = "rg-" + r.k;
+      return `<div class="row range${sub}"${needs}${r.unless ? ' data-unless="personalPhone"' : ""}><label class="txt" for="${id}"><b>${esc(r.label)}</b></label>` +
+        `<span class="ctl"><input type="range" id="${id}" data-k="${r.k}" data-unit="${r.unit}" min="${r.min}" max="${r.max}" step="${r.step}"><output for="${id}"></output></span></div>`;
+    }
+    return `<label class="row${sub}${r.big ? " big" : ""}"${needs}><span class="txt"><b>${esc(r.label)}</b>` +
+      (r.help ? `<small>${esc(r.help)}</small>` : "") + `</span><input type="checkbox" class="sw" data-k="${r.k}"></label>`;
+  }
+  $("#pages").innerHTML = PAGES.map((p) => `<section class="page${p.cls ? " " + p.cls : ""}" id="page-${p.id}" data-page="${p.id}" aria-labelledby="h-${p.id}" hidden>` +
+    `<header class="phead"><h1 id="h-${p.id}" tabindex="-1">${esc(p.title)}</h1><p>${esc(p.desc)}</p></header>` +
+    p.groups.map(function grp(g) { if (g.fold) return `<details class="fold">${summary(esc(g.fold), esc(g.note))}<div class="foldbody">${g.groups.map(grp).join("")}</div></details>`; return `<section class="grp"${g.needs ? ` data-needs="${g.needs}"` : ""}${g.attrs || ""}>` +
+      (g.title ? `<h2>${esc(g.title)}</h2>` : "") + (g.note ? `<p class="gnote">${esc(g.note)}</p>` : "") +
+      (g.needs ? `<p class="blocked">${g.blocked}</p>` : "") +
+      `<div class="panel">${g.rows.map(rowHTML).join("")}</div></section>`;}).join("") + `</section>`).join("");
+  const NAV = [...new Set(PAGES.map((p) => p.nav))];
+  $("#nav").innerHTML = NAV.map((n) => `<div class="navgrp"><span class="navlabel">${esc(n)}</span>` +
+    PAGES.filter((p) => p.nav === n).map((p) => `<a class="nav" href="#${p.id}" data-page="${p.id}">` +
+      `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[p.id]}"/></svg>` +
+      `<span>${esc(p.title)}</span></a>`).join("") + `</div>`).join("");
+
+  const topicToggle = $("#topic-toggle");
+  let focusTopic = false;
+  topicToggle.addEventListener("click", () => {
+    topicToggle.setAttribute("aria-expanded", String(topicToggle.getAttribute("aria-expanded") === "false"));
+  });
+  $("#topic-list").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !topicToggle.getClientRects().length) return;
+    e.preventDefault();
+    topicToggle.setAttribute("aria-expanded", "false");
+    topicToggle.focus();
+  });
+  function selectTopic(id) {
+    if (topicToggle.getClientRects().length) {
+      topicToggle.setAttribute("aria-expanded", "false");
+      focusTopic = true;
+    }
+    if (location.hash === "#" + id) showPage();
+    else location.hash = id;
+  }
+  $("#nav").addEventListener("click", (e) => {
+    const link = e.target.closest("a[data-page]");
+    if (!link || !topicToggle.getClientRects().length || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    selectTopic(link.dataset.page);
+  });
+
+  // the page in the address (#connections), else the last one shown in this browser
+  function showPage() {
+    let id = location.hash.slice(1);
+    if (!PAGES.some((p) => p.id === id)) {
+      try { id = localStorage.getItem("deskbuddy.page"); } catch (e) { id = ""; }
+      if (!PAGES.some((p) => p.id === id)) id = PAGES[0].id;
+    }
+    const was = $(".page:not([hidden])");
+    for (const s of $$(".page")) s.hidden = s.dataset.page !== id;
+    for (const a of $$(".nav")) { if (a.dataset.page === id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+    if (!topicToggle.getClientRects().length) $(`.nav[data-page="${id}"]`).scrollIntoView({ block: "nearest" });
+    document.title = `${PAGES.find((p) => p.id === id).title} · Chip settings`;
+    try { localStorage.setItem("deskbuddy.page", id); } catch (e) { /* storage blocked */ }
+    if (was && was.dataset.page !== id) window.scrollTo(0, 0);
+    if (focusTopic) {
+      focusTopic = false;
+      $(`#h-${id}`).focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+  }
+  addEventListener("hashchange", showPage);
+  showPage();
+
+  // search: keeps the topics whose page mentions every word typed; Enter opens the first one
+  function filterNav() {
+    const words = $("#nav-q").value.toLowerCase().split(/\s+/).filter(Boolean);
+    let first = null;
+    for (const g of $$(".navgrp")) {
+      let any = false;
+      for (const a of $$(".nav", g)) {
+        const text = $("#page-" + a.dataset.page).textContent.toLowerCase();
+        const hit = words.every((w) => text.includes(w));
+        a.hidden = !hit; any = any || hit; if (hit && !first) first = a;
+      }
+      g.hidden = !any;
+    }
+    $("#nav-none").hidden = !!first;
+    $("#nav-none").textContent = first ? "" : `No settings match “${$("#nav-q").value.trim()}”.`;
+    return first;
+  }
+  $("#nav-q").addEventListener("input", filterNav);
+  $("#nav-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { const a = filterNav(); if (a) selectTopic(a.dataset.page); } });
+
+  // theme: System follows the computer; Light or Dark is remembered in this browser
+  const lightMq = matchMedia("(prefers-color-scheme: light)");
+  const themeMode = () => { try { const t = localStorage.getItem("deskbuddy.theme"); return t === "light" || t === "dark" ? t : "system"; } catch (e) { return "system"; } };
+  function applyTheme() {
+    const mode = themeMode(), t = mode === "system" ? (lightMq.matches ? "light" : "dark") : mode;
+    document.documentElement.dataset.theme = t;
+    $("#theme-txt").textContent = t === "dark" ? "Light" : "Dark";
+    $("#theme-btn").setAttribute("aria-label", `Switch to the ${t === "dark" ? "light" : "dark"} theme`);
+    $("link[rel=icon]").href = `/logo/deskbuddy-${t}.png`;
+    for (const b of $$("#theme-pick .chip")) b.setAttribute("aria-pressed", String(b.dataset.themePick === mode));
+  }
+  function setTheme(mode) {
+    try { if (mode === "system") localStorage.removeItem("deskbuddy.theme"); else localStorage.setItem("deskbuddy.theme", mode); } catch (e) { /* storage blocked */ }
+    applyTheme();
+  }
+  $("#theme-btn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  $("#theme-pick").addEventListener("click", (e) => { const b = e.target.closest("[data-theme-pick]"); if (b) setTheme(b.dataset.themePick); });
+  lightMq.addEventListener("change", applyTheme);
+  applyTheme();
+
+  const PRESETS = [["22:00", "06:00"], ["23:00", "06:30"], ["00:00", "07:00"], ["01:00", "08:00"]];
+  $("#presets").innerHTML = PRESETS.map(([a, b]) =>
+    `<button class="chip" data-sleep="${a}" data-wake="${b}" aria-pressed="false">${t12(a, true)} – ${t12(b, true)}</button>`).join("");
+
+  // ---------------------------------------------------------------- helpers
+  function t12(hhmm, short) {
+    const [h, m] = hhmm.split(":").map(Number);
+    return `${h % 12 || 12}${short && m === 0 ? "" : ":" + String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  }
+  const mins = (hhmm) => { const [h, m] = hhmm.split(":").map(Number); return h * 60 + m; };
+  const fmtMin = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + (m % 60) + " m" : ""}`);
+  const fmtSec = (v) => (v < 60 ? `${v} s` : `${Math.floor(v / 60)} min${v % 60 ? " " + (v % 60) + " s" : ""}`);
+  const fmtUnit = (v, unit) => ({ pct: `${Math.round(v / 2.55)}%`, vol: `${v}%`, sec: fmtSec(v), n: `${v} sessions`, px: `${v > 0 ? "+" : ""}${v} px` }[unit] || fmtMin(v));
+  function ago(s) { return s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; }
+  let toastTimer = 0;
+  function toast(text, bad = false) {
+    const t = $("#toast");
+    t.textContent = text; t.classList.toggle("bad", bad); t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  // ---------------------------------------------------------------- state
+  let S = null, saving = 0, phoneInfo = null, linkInfo = null, pcBusy = false;
+
+  function render() {
+    if (!S) return;
+    for (const el of $$("[data-k]")) {
+      const k = el.dataset.k;
+      if (el.type === "checkbox") el.checked = !!S[k];
+      else if (el.type === "range") { if (document.activeElement !== el) el.value = S[k]; outputFor(el); }
+      else if (el.type === "time" || el.type === "color") { if (document.activeElement !== el) el.value = S[k]; }
+      else if (el.tagName === "BUTTON") el.setAttribute("aria-pressed", String(el.dataset.v ? String(S[k]) === el.dataset.v : !!S[k]));
+    }
+    for (const b of $$("[data-multi]")) b.setAttribute("aria-pressed", String(!S[b.dataset.multi].includes(b.dataset.v)));
+    renderStt();   // before the data-needs pass below, so its fresh buttons get disabled with the master switch
+    for (const el of $$("[data-needs]")) {
+      const on = el.dataset.needs.split(" ").every((k) => S[k]);
+      el.classList.toggle("dim", !on);
+      $$("input, button", el).forEach((i) => { i.disabled = !on; });
+    }
+    for (const el of $$("[data-unless]")) {   // greyed while that switch is on (a personal phone: Chip doesn't touch the brightness)
+      el.classList.toggle("dim", !!S[el.dataset.unless]);
+      $$("input, button", el).forEach((i) => { i.disabled = !!S[el.dataset.unless]; });
+    }
+    renderCaps();
+    const gazeEl = $("#gaze");
+    if (gazeEl) { gazeEl.hidden = !S.gazeFollow || !capOk("gazeFollow"); pollGaze(); }   // no monitor setup, and no pointer polling, while the toggle is off
+    renderApps(); if (typeof loadAgents === "function" && $("#agents")) loadAgents();
+    renderPlace();
+    // Chip's accent colours its previews (the gaze map's phone); the custom swatch and colour row show only with Custom
+    document.documentElement.style.setProperty("--chip", (S.accent === "custom" ? S.accentColor : ACCENTS[S.accent]) || ACCENTS.cyan);
+    document.documentElement.style.setProperty("--custom", S.accentColor || ACCENTS.cyan);
+    $("#accent-custom").hidden = S.accent !== "custom";
+    renderSleep();
+    renderConn();
+    renderLook();
+  }
+  const ACCENTS = { cyan: "#2ee6f2", terracotta: "#ee9358", sage: "#b4d38c", violet: "#a78bfa", rose: "#f472b6", amber: "#f5c04a", sky: "#6cb8ff" };
+  function outputFor(el) { el.nextElementSibling.textContent = fmtUnit(Number(el.value), el.dataset.unit || "min"); }
+  $("[data-k=brightnessNight]").dataset.unit = "pct";
+
+  function renderSleep() {
+    const s = mins(S.sleepAt), e = mins(S.wakeAt), len = (e - s + 1440) % 1440;
+    $("#sl-range").textContent = `${t12(S.sleepAt)} → ${t12(S.wakeAt)}`;
+    const d = new Date(), t = d.getHours() * 60 + d.getMinutes();
+    const asleep = S.sleep && len > 0 && (s < e ? t >= s && t < e : t >= s || t < e);
+    $("#sl-len").textContent = !S.sleep ? "Sleep is off: Chip stays awake all night" :
+      len === 0 ? "Same time twice, so Chip never sleeps" : `${fmtMin(len)} of sleep · ${asleep ? "asleep right now" : "awake right now"}`;
+    const tl = $("#timeline");
+    $$(".span", tl).forEach((x) => x.remove());
+    const spans = len === 0 ? [] : s < e ? [[s, e]] : [[s, 1440], [0, e]];
+    for (const [a, b] of spans) {
+      const el = document.createElement("i");
+      el.className = "span"; el.style.left = (a / 14.4) + "%"; el.style.width = ((b - a) / 14.4) + "%";
+      el.style.borderRadius = `${a === 0 ? 8 : 0}px ${b === 1440 ? 8 : 0}px ${b === 1440 ? 8 : 0}px ${a === 0 ? 8 : 0}px`;
+      tl.prepend(el);
+    }
+    $("#tl-now").style.left = `calc(${t / 14.4}% - 1px)`;
+    $$("#presets .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sleep === S.sleepAt && b.dataset.wake === S.wakeAt)));
+  }
+
+  function renderStatus() {
+    const L = linkInfo;
+    const label = phoneInfo?.seen && phoneInfo.age < 15 ? "Online"
+      : L && !L.pinned ? "Unpaired"
+      : L?.reason === "paused" ? "Paused"
+      : L?.reason === "connecting" ? "Connecting"
+      : "Offline";
+    const text = $("#st-main");
+    if (text.textContent === label) return;
+    text.textContent = label;
+    $("#status").dataset.state = label.toLowerCase();
+  }
+
+  // ---------------------------------------------------------------- talking to the bridge
+  async function save(patch) {
+    Object.assign(S, patch); render();
+    saving++;
+    const r = await fetch("/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
+      .then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    saving--;
+    if (!r) return toast("Couldn't save. Is the desk buddy bridge running?", true);
+    if (!saving) { S = r; render(); }
+    toast("Saved ✓");
+  }
+  // What this laptop can do (GET /caps, laptop/platforms): rows for missing features are dimmed and say so.
+  const CAP_NEEDS = { ringGpu: "gpu", mediaCard: "media", trackToasts: "nowPlaying", tabViz: "visualizer", typingScene: "typingRate",
+    typingAfter: "typingRate", gazeFollow: "gaze", torchApps: "notifications", notifyAllApps: "notifications", linkHomeOnly: "wifiName" };
+  const CAP_WHY = { linkHomeOnly: "This computer doesn't show apps the Wi-Fi name (allow location access for Python to use it)" };
+  let CAPS = null;
+  const capOk = (k) => !CAP_NEEDS[k] || !CAPS || CAPS[CAP_NEEDS[k]] !== false;
+  function renderCaps() {
+    for (const k in CAP_NEEDS) {
+      const row = $(`.row [data-k="${k}"]`)?.closest(".row");
+      if (!row) continue;
+      const off = !capOk(k);
+      row.classList.toggle("nocap", off);
+      // a switch that is on stays usable, so it can be turned off (e.g. home networks only on a laptop that hides the name)
+      if (off) $$("input, button", row).forEach((i) => { i.disabled = !(S && S[k] === true); });
+      let tag = $(".only", row);
+      if (off && !tag) {
+        tag = document.createElement("em"); tag.className = "only"; tag.textContent = CAP_WHY[k] || "Linux only for now";
+        $(".txt b", row).after(tag);
+      }
+      if (tag) tag.hidden = !off;
+    }
+  }
+  async function loadCaps() {
+    CAPS = await fetch("/caps", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    render();
+  }
+  async function loadSettings() {
+    if (saving) return;
+    const r = await fetch("/settings", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r || saving) return;
+    const changed = !S || r.rev !== S.rev;
+    S = r;
+    if (changed) render();  // e.g. a drawer toggle on the phone
+  }
+  // ---------------------------------------------------------------- voice dictation (engine, language, laptop model, cloud)
+  // /stt/status says which languages, models and providers exist and whether a key is set (never the key itself).
+  const MODELS_DIR = "~/.local/share/deskbuddy/stt/models";
+  const MORE_MODELS = ["tiny-q8_0", "small-q5_1", "medium-q5_0", "large-v3-turbo-q5_0"];  // offered when not installed
+  const hfUrl = (m) => `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${m}.bin`;
+  let stt = null, sttSig = "", sttQuery = "", sttTested = "";
+  async function loadStt() {
+    const r = await fetch("/stt/status", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (r) { stt = r; renderStt(); }
+  }
+  function langName(code) { return stt && stt.languageNames[code] ? stt.languageNames[code] : code; }
+  function langsOf(engine) { return stt && stt.engines[engine] ? stt.engines[engine].languages : []; }
+  function renderStt() {
+    if (!S || !$("#stt-langs")) return;
+    const eng = S.dictEngine;
+    const sig = [eng, S.dictProvider, S.dictModelLaptop].join("|");
+    if (sig !== sttSig) { sttSig = sig; loadStt(); $("#stt-res").textContent = ""; }   // an old test result no longer applies   // the languages a laptop model or provider supports come from the bridge
+    for (const el of $$("[data-stt-show]")) el.hidden = !el.dataset.sttShow.split(" ").includes(eng);
+    const fast = $("[data-k=fastDictation]").closest(".row");
+    fast.hidden = eng === "cloud" || (eng === "laptop" && S.dictModelLaptop !== "auto");   // an explicit laptop model ignores fast mode
+    if (!stt) return;
+    // language
+    const supported = new Set(langsOf(eng));
+    $("#stt-cur").textContent = `Used by every engine: ${langName(S.dictLang)}`;
+    if (document.activeElement !== $("#stt-q")) $("#stt-q").value = sttQuery;
+    const order = ["auto", "hinglish", ...Object.keys(stt.languageNames).filter((c) => c !== "auto" && c !== "hinglish")
+      .sort((a, b) => stt.languageNames[a].localeCompare(stt.languageNames[b]))];
+    const q = sttQuery.trim().toLowerCase();
+    const shown = order.filter((c) => c === S.dictLang || !q || c.includes(q) || langName(c).toLowerCase().includes(q));
+    $("#stt-langs").innerHTML = shown.map((c) =>
+      `<button class="chip${supported.has(c) ? "" : " off"}" data-stt-lang="${esc(c)}" aria-pressed="${c === S.dictLang}"` +
+      `${supported.has(c) ? "" : ` title="Not supported by this engine"`}>${c === "auto" ? "Auto-detect" : c === "hinglish" ? "Hinglish (romanised)" : esc(langName(c))}</button>`).join("") +
+      (shown.length ? "" : `<small class="res">No language matches “${esc(sttQuery)}”</small>`);
+    const warns = [];
+    if (!supported.has(S.dictLang)) {
+      const what = eng === "cloud" ? (stt.providers[S.dictProvider] || {}).label || "This provider" : eng === "laptop" ? stt.engines.laptop.macSpeech ? "macOS's offline speech recognition" : `The ${S.dictModelLaptop === "auto" ? "automatic" : S.dictModelLaptop} model` : "The phone";
+      warns.push(`${what} doesn't support ${langName(S.dictLang)}. Dictating will fail with “doesn't do that language” until you change the language or the ${eng === "cloud" ? "provider" : "engine"}.`);
+    }
+    if (eng === "phone" && !["en", "hinglish"].includes(S.dictLang)) {
+      warns.push(`The phone's tiny and base models may be inaccurate for ${S.dictLang === "auto" ? "other languages" : langName(S.dictLang)}. The laptop or a cloud provider is recommended.`);
+    }
+    const w = $("#stt-warn"); w.hidden = !warns.length; w.innerHTML = warns.map(esc).join("<br>");
+    // laptop models
+    const lap = stt.engines.laptop, installed = lap.models.filter((m) => m !== "auto");
+    $("#stt-models").innerHTML = ["auto", ...installed].map((m) =>
+      `<button class="chip" data-stt-model="${esc(m)}" aria-pressed="${S.dictModelLaptop === m}">${m === "auto" ? "Automatic" : esc(m)}</button>`).join("");
+    const missing = MORE_MODELS.filter((m) => !installed.includes(m));
+    const win = CAPS && CAPS.os === "windows";  // Command Prompt: curl.exe, %USERPROFILE%, backslashes
+    const getModel = (m) => win ? `curl.exe -L --create-dirs -o "%USERPROFILE%\\.local\\share\\deskbuddy\\stt\\models\\ggml-${esc(m)}.bin" ${hfUrl(m)}`
+      : `curl -L -o ${MODELS_DIR}/ggml-${esc(m)}.bin ${hfUrl(m)}`;
+    $("#stt-missing").innerHTML = (lap.macSpeech ? `<small class="sublbl">Using macOS's own offline speech recognition: English only. For other languages install whisper: <code>python3 laptop/install.py --stt</code>, or use a cloud provider.</small>` : lap.available ? "" : win
+      ? `<div class="warn">whisper.cpp isn't installed on this laptop. Open Command Prompt (Start, type cmd, Enter) and paste: <code>%USERPROFILE%\\.local\\share\\deskbuddy\\venv\\Scripts\\python.exe -I "%USERPROFILE%\\Downloads\\Chip\\laptop\\install.py" --stt</code> (use your Chip folder). Or double-click <b>Install Chip.cmd</b> from a terminal with <b>--stt</b>. About 300 MB, once.</div>`
+      : `<div class="warn">whisper.cpp isn't installed on this laptop (see the README).</div>`) +
+      (missing.length && win ? `<small class="sublbl">To add a model, paste its line into Command Prompt (Start, type cmd, Enter):</small>` : "") +
+      missing.map((m) => `<div class="missing"><b>${esc(m)}</b><code>${getModel(m)}</code></div>`).join("");
+    // cloud
+    const provs = Object.entries(stt.providers), prov = stt.providers[S.dictProvider] || {};
+    $("#stt-providers").innerHTML = provs.map(([id, p]) =>
+      `<button class="chip" data-stt-provider="${esc(id)}" aria-pressed="${S.dictProvider === id}">${esc(p.label)}${p.keySet ? " ✓" : ""}</button>`).join("");
+    const free = S.dictProvider === "custom" || !(prov.models || []).length;
+    $("#stt-model-pick").hidden = free;
+    $("#stt-model-free").hidden = !free;
+    $("#stt-url-row").hidden = !prov.needsUrl;
+    $("#stt-region-row").hidden = S.dictProvider !== "azure";
+    $("#stt-model-pick").innerHTML = free ? "" : prov.models.map((m) => {
+      const cur = S.dictCloudModel || prov.defaultModel;
+      return `<button class="chip" data-stt-cmodel="${esc(m)}" aria-pressed="${cur === m}">${esc(m)}${m === prov.defaultModel ? " (default)" : ""}</button>`;
+    }).join("");
+    for (const [id, k] of [["stt-model", "dictCloudModel"], ["stt-url", "dictCloudUrl"], ["stt-region", "dictAzureRegion"]]) {
+      const el = $("#" + id); if (document.activeElement !== el) el.value = S[k] || "";
+    }
+    const ks = $("#stt-keystate");
+    ks.className = "res" + (prov.keySet ? " ok" : "");
+    ks.textContent = prov.keySet ? `key set ✓ …${prov.last4}` : "no key set";
+    $("#stt-clear").disabled = !prov.keySet;
+    // privacy line
+    const where = prov.needsUrl ? ((() => { try { return new URL(S.dictCloudUrl).host; } catch (e) { return prov.label; } })()) : prov.label;
+    $("#stt-priv").textContent = eng === "cloud" ? `Your audio goes to ${where}` : "Your audio stays on your devices";
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || !S) return;
+    const d = b.dataset;
+    if (d.sttLang) save({ dictLang: d.sttLang });
+    if (d.sttModel) save({ dictModelLaptop: d.sttModel });
+    if (d.sttProvider) save({ dictProvider: d.sttProvider });
+    if (d.sttCmodel && stt) save({ dictCloudModel: d.sttCmodel === stt.providers[S.dictProvider].defaultModel ? "" : d.sttCmodel });
+  });
+  $("#stt-q").addEventListener("input", (e) => { sttQuery = e.target.value; renderStt(); });
+  for (const [id, k] of [["stt-model", "dictCloudModel"], ["stt-region", "dictAzureRegion"]]) {
+    $("#" + id).addEventListener("change", (e) => save({ [k]: e.target.value.trim() }));
+  }
+  $("#stt-url").addEventListener("input", (e) => { $("#stt-url-bad").hidden = !e.target.value.trim() || /^https:\/\//i.test(e.target.value.trim()); });
+  $("#stt-url").addEventListener("change", (e) => {
+    const v = e.target.value.trim();
+    if (v && !/^https:\/\//i.test(v)) return;   // the bridge only takes https; the message under the field says so
+    save({ dictCloudUrl: v });
+  });
+  async function sttKey(key) {
+    const r = await fetch("/stt/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider: S.dictProvider, key }) })
+      .then((x) => x.json()).catch(() => null);
+    if (!r || !r.ok) return toast(r && r.message ? r.message : "Couldn't save the key. Is the desk buddy bridge running?", true);
+    $("#stt-key").value = "";   // never kept in the page
+    toast(key === null ? "Key removed ✓" : "Key saved ✓");
+    loadStt();
+  }
+  $("#stt-save").addEventListener("click", () => { const v = $("#stt-key").value.trim(); if (v) sttKey(v); });
+  $("#stt-clear").addEventListener("click", () => sttKey(null));
+  $("#stt-key").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#stt-save").click(); });
+  $("#stt-test").addEventListener("click", async () => {
+    const btn = $("#stt-test"), out = $("#stt-res");
+    btn.disabled = true; out.className = "res"; out.textContent = "Testing…";
+    const r = await fetch("/stt/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then((x) => x.json()).catch(() => null);
+    btn.disabled = false;
+    if (r && r.ok) { out.className = "res ok"; out.textContent = `OK, ${r.ms} ms`; }
+    else { out.className = "res bad"; out.textContent = r ? (r.message || r.error) : "Couldn't reach the desk buddy bridge"; }
+  });
+  loadStt();
+
+  // ---------------------------------------------------------------- weather location
+  function renderPlace() {
+    $("#place-cur").textContent = S.locName ? `Showing weather for ${S.locName}` : "Showing weather for the default place from config.js";
+    $("#place-reset").disabled = !S.locName;
+  }
+  $("#place-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = $("#place-q").value.trim(), list = $("#place-res"), none = $("#place-none");
+    if (q.length < 2) return;
+    list.textContent = ""; none.hidden = true;
+    const found = await fetch("/geocode?q=" + encodeURIComponent(q)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!found || !found.length) { none.textContent = found ? "No place found. Try another spelling." : "Search failed. Is the laptop online?"; none.hidden = false; return; }
+    for (const f of found) {
+      const li = document.createElement("li"), b = document.createElement("button"), sm = document.createElement("small");
+      b.className = "chip"; b.type = "button";
+      b.append(f.name);
+      sm.textContent = [f.region, f.country].filter(Boolean).join(", ");
+      b.append(sm);
+      b.addEventListener("click", () => {
+        const label = [f.name, f.region || f.country].filter(Boolean).join(", ");
+        save({ locName: label, locLat: f.lat, locLon: f.lon });
+        list.textContent = ""; $("#place-q").value = "";
+      });
+      li.append(b); list.append(li);
+    }
+  });
+  $("#place-reset").addEventListener("click", () => save({ locName: "", locLat: 0, locLon: 0 }));
+
+  const KIND = { ask: "asks", done: "done", app: "app", notify: "app", test: "test" };
+  const RULES = [["both", "Torch and sound"], ["torch", "Torch"], ["sound", "Sound"], ["off", "Off"]];
+  let appRows = [];
+  function renderApps() {
+    const list = $("#applist");
+    if (!S || !list || list.contains(document.activeElement)) return;  // don't close a dropdown that's open
+    const how = S.alertTorch && S.alertSound ? "torch and sound" : S.alertTorch ? "torch" : S.alertSound ? "sound" : "nothing";
+    list.innerHTML = appRows.map((a) => {
+      const rule = S.apps[a.name] || "default", def = a.ai || S.notifyAllApps ? how : "off";
+      const seen = a.age == null ? "no notifications yet" : `${a.count} time${a.count === 1 ? "" : "s"} · last ${ago(a.age)}`;
+      return `<div class="app"><span class="nm"><b>${esc(a.name)}${a.ai ? '<span class="ai">AI</span>' : ""}</b><small>${seen}</small></span>` +
+        `<select data-app="${esc(a.name)}" class="${rule === "default" ? "" : "set"}" aria-label="${esc(a.name)}">` +
+        `<option value="default">Default (${def})</option>` +
+        RULES.map(([v, l]) => `<option value="${v}"${rule === v ? " selected" : ""}>${l}</option>`).join("") + `</select></div>`;
+    }).join("");
+  }
+  // ---------------------------------------------------------------- AI agents card (GET /hooks, POST /hooks/install|remove|test)
+  async function loadAgents() {
+    const box = $("#agents");
+    if (!box) return;
+    const r = await fetch("/hooks", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) { box.textContent = "Couldn't read the agents' settings. Is the bridge running?"; return; }
+    box.innerHTML = r.agents.map((a) => {
+      const where = a.found ? "Found on this laptop" : "Not found on this laptop yet";
+      const state = a.installed ? (a.current ? "Installed" : "Installed (will refresh)") : "Not installed";
+      return `<div class="app"><span class="nm"><b>${esc(a.label)}</b><small>${where} · ${state} · ${esc(a.file)}${a.note ? " · " + esc(a.note) : ""}</small></span>` +
+        (a.installed ? `<button class="chip" data-hook="test" data-agent="${a.id}">Test</button>` : "") +
+        `<button class="chip${a.installed && a.current ? " danger" : ""}" data-hook="${a.installed && a.current ? "remove" : "install"}" data-agent="${a.id}">${a.installed ? (a.current ? "Remove" : "Refresh") : "Install"}</button></div>`;
+    }).join("");
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("#agents-rescan")) { loadAgents(); toast("Looked again"); } });
+  window.addEventListener("focus", () => { if ($("#agents")) loadAgents(); });
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-hook]");
+    if (!b) return;
+    b.disabled = true;
+    const r = await fetch("/hooks/" + b.dataset.hook, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agent: b.dataset.agent }) }).then((x) => x.json()).catch(() => null);
+    toast(!r ? "Couldn't reach the bridge" : r.ok ? (b.dataset.hook === "test" ? "Sent. Chip should alert within a few seconds" : "Done ✓") : r.message, !r || !r.ok);
+    loadAgents();
+  });
+
+  async function loadAttention() {
+    const r = await fetch("/attention", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) return;
+    appRows = r.apps || [];
+    renderApps();
+    $("#attn-log").innerHTML = r.events.length ? r.events.slice(0, 5).map((e) =>
+      `<li><time>${ago(e.age)}</time><span class="kind">${KIND[e.kind] || e.kind}</span><b>${esc(e.source)}</b>` +
+      `<span>${esc(e.project ? `${e.project}: ${e.text}` : e.text)}</span></li>`).join("") : '<li class="none">No alerts yet</li>';
+  }
+  async function loadPhone() {
+    phoneInfo = await fetch("/phone", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    linkInfo = await fetch("/link", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    renderStatus();
+    renderConn();
+    loadPhones();
+    if (($("#conn-rep") && $("#conn-rep").open) || (pair && pair.active)) loadPair();
+  }
+
+  // ---------------------------------------------------------------- input
+  document.addEventListener("change", (e) => {
+    const el = e.target, k = el.dataset && el.dataset.k;
+    if (el.dataset && el.dataset.app && S) {  // an app's choice in the Apps card
+      const apps = Object.assign({}, S.apps);
+      if (el.value === "default") delete apps[el.dataset.app]; else apps[el.dataset.app] = el.value;
+      el.blur();
+      return save({ apps });
+    }
+    if (!k || !S) return;
+    if (el.type === "checkbox") save({ [k]: el.checked });
+    else if (el.type === "range") save({ [k]: Number(el.value) });
+    else if (el.type === "color") save({ [k]: el.value, accent: "custom" });
+    else if (el.type === "time" && /^\d\d:\d\d$/.test(el.value)) save({ [k]: el.value });
+  });
+  document.addEventListener("input", (e) => { if (e.target.type === "range") outputFor(e.target); });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || !S) return;
+    const v = b.dataset.v;
+    if (b.dataset.multi) {
+      const k = b.dataset.multi, off = S[k].includes(v) ? S[k].filter((x) => x !== v) : [...S[k], v];
+      return save({ [k]: off });
+    }
+    if (b.dataset.k) save({ [b.dataset.k]: v === "true" ? true : v === "false" ? false : v || !S[b.dataset.k] });
+    if (b.dataset.sleep) save({ sleepAt: b.dataset.sleep, wakeAt: b.dataset.wake });
+  });
+
+  let resetArmed = 0;
+  $("#reset").addEventListener("click", async () => {
+    const b = $("#reset");
+    if (Date.now() - resetArmed > 4000) {
+      resetArmed = Date.now(); b.classList.add("armed"); b.textContent = "Click again to reset";
+      return setTimeout(() => { b.classList.remove("armed"); b.textContent = "Reset…"; }, 4000);
+    }
+    resetArmed = 0; b.classList.remove("armed"); b.textContent = "Reset…";
+    const r = await fetch("/settings/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) return toast("Couldn't reset. Is the desk buddy bridge running?", true);
+    S = r; render(); toast("Back to defaults ✓");
+  });
+
+  $("#torch-test").addEventListener("click", async () => {
+    const ok = await fetch("/attention", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: "Dashboard", kind: "test", text: "alert test" }) }).then((x) => x.ok).catch(() => false);
+    toast(ok ? "Sent. The phone blinks and plays within a few seconds" : "Couldn't reach the bridge", !ok);
+    loadAttention();
+  });
+
+  // ---------------------------------------------------------------- gaze map
+  // Layout coordinates are the Shell's logical pixels (what /gaze/layout and POST /gaze/phone use); the SVG viewBox is
+  // the screens plus one monitor height all round, so the phone can sit below, above or beside them.
+  const gazeBox = $("#gaze"), gazeSvg = $("#gaze-map");
+  const GHOST = { ok: false, monitors: [{ x: 0, y: 0, w: 1920, h: 1080, primary: true }], phone: [960, 1188], cursor: null };
+  let gazeNow = GHOST, gazeKey = "", gazeDrag = null, gazeTimer = 0, gazeSeq = 0, gazeOnScreen = false;
+  const gazeU = () => gazeSvg.viewBox.baseVal.width / 100;
+
+  function drawGaze(L) {
+    const mons = L.monitors, tall = (mons.find((m) => m.primary) || mons[0]).h;
+    const x0 = Math.min(...mons.map((m) => m.x)) - tall, y0 = Math.min(...mons.map((m) => m.y)) - tall;
+    const w = Math.max(...mons.map((m) => m.x + m.w)) + tall - x0, h = Math.max(...mons.map((m) => m.y + m.h)) + tall - y0;
+    const u = w / 100, edge = 6 * u;  // a little extra so the phone isn't cut off at the very edge
+    gazeSvg.setAttribute("viewBox", `${x0 - edge} ${y0 - edge} ${w + 2 * edge} ${h + 2 * edge}`);
+    const [px, py] = L.phone;
+    gazeSvg.innerHTML = mons.map((m) =>
+      `<rect class="mon${m.primary ? " pri" : ""}" x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}" rx="${u * 1.2}"/>` +
+      `<text class="lbl" x="${m.x + m.w / 2}" y="${m.y + m.h / 2}" font-size="${u * 5}">${m.w}×${m.h}</text>` +
+      (m.primary ? `<text class="lbl sub" x="${m.x + m.w / 2}" y="${m.y + m.h / 2 + u * 5}" font-size="${u * 3.8}">primary</text>` : "")).join("") +
+      `<g class="grab" id="gaze-phone" transform="translate(${px} ${py})">` +
+      `<rect class="hit" x="${-u * 7}" y="${-u * 5}" width="${u * 14}" height="${u * 10}"/>` +
+      `<rect class="body" x="${-u * 5}" y="${-u * 2.6}" width="${u * 10}" height="${u * 5.2}" rx="${u * 0.9}"/>` +
+      `<rect class="scr" x="${-u * 4.4}" y="${-u * 2}" width="${u * 8.8}" height="${u * 4}" rx="${u * 0.5}"/>` +
+      `<rect class="eye" x="${-u * 2.1}" y="${-u * 0.9}" width="${u * 1}" height="${u * 1.8}" rx="${u * 0.2}"/>` +
+      `<rect class="eye" x="${u * 1.1}" y="${-u * 0.9}" width="${u * 1}" height="${u * 1.8}" rx="${u * 0.2}"/></g>` +
+      `<circle class="cur" id="gaze-cur" r="${u * 1.1}" cx="0" cy="0" display="none"/>`;
+  }
+  function placeCursor(L) {
+    const dot = $("#gaze-cur");
+    if (!dot) return;
+    if (L.cursor) { dot.setAttribute("cx", L.cursor[0]); dot.setAttribute("cy", L.cursor[1]); dot.removeAttribute("display"); }
+    else dot.setAttribute("display", "none");
+  }
+  function showGaze(r) {
+    gazeNow = r && r.ok && r.monitors.length && r.phone ? r : GHOST;
+    gazeBox.classList.toggle("off", gazeNow === GHOST);
+    const key = JSON.stringify([gazeNow.monitors, gazeNow.phone]);
+    if (key !== gazeKey) { gazeKey = key; drawGaze(gazeNow); }
+    placeCursor(gazeNow);
+  }
+  async function loadGaze() {
+    const seq = gazeSeq;
+    const r = await fetch("/gaze/layout").then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (seq === gazeSeq && !gazeDrag) showGaze(r);  // an answer that was in flight during a drop is stale
+  }
+  function pollGaze() {  // only while the monitor setup is on screen, the mouse-follow toggle is on, pupils are on, and the tab is visible
+    const want = gazeOnScreen && !document.hidden && !!S && !!S.gazeFollow && !gazeBox.classList.contains("dim");
+    if (want && !gazeTimer) { loadGaze(); gazeTimer = setInterval(loadGaze, 500); }
+    else if (!want && gazeTimer) { clearInterval(gazeTimer); gazeTimer = 0; }
+  }
+  new IntersectionObserver((entries) => { gazeOnScreen = entries[entries.length - 1].isIntersecting; pollGaze(); }).observe(gazeBox);
+  document.addEventListener("visibilitychange", pollGaze);
+
+  const gazePoint = (e) => {
+    const pt = gazeSvg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    return pt.matrixTransform(gazeSvg.getScreenCTM().inverse());
+  };
+  gazeSvg.addEventListener("pointerdown", (e) => {
+    const g = e.target.closest("#gaze-phone");
+    if (!g || e.button > 0) return;
+    const p = gazePoint(e), [px, py] = gazeNow.phone;
+    gazeDrag = { id: e.pointerId, dx: px - p.x, dy: py - p.y, x: px, y: py };
+    g.setPointerCapture(e.pointerId);
+    g.classList.add("on");
+    e.preventDefault();
+  });
+  gazeSvg.addEventListener("pointermove", (e) => {
+    if (!gazeDrag || e.pointerId !== gazeDrag.id) return;
+    const p = gazePoint(e), vb = gazeSvg.viewBox.baseVal, u = gazeU();
+    gazeDrag.x = Math.max(vb.x + 6 * u, Math.min(vb.x + vb.width - 6 * u, p.x + gazeDrag.dx));
+    gazeDrag.y = Math.max(vb.y + 6 * u, Math.min(vb.y + vb.height - 6 * u, p.y + gazeDrag.dy));
+    $("#gaze-phone").setAttribute("transform", `translate(${gazeDrag.x} ${gazeDrag.y})`);
+  });
+  gazeSvg.addEventListener("pointerup", async (e) => {
+    if (!gazeDrag || e.pointerId !== gazeDrag.id) return;
+    const { x, y } = gazeDrag;
+    gazeDrag = null; gazeSeq++;
+    $("#gaze-phone")?.classList.remove("on");
+    const r = await fetch("/gaze/phone", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x: Math.round(x), y: Math.round(y) }) }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    gazeSeq++;
+    if (r) { showGaze(r); toast("Chip's spot saved ✓"); }
+    else { toast("Couldn't save the phone's spot", true); loadGaze(); }
+  });
+  gazeSvg.addEventListener("pointercancel", (e) => {
+    if (!gazeDrag || e.pointerId !== gazeDrag.id) return;
+    gazeDrag = null; gazeKey = ""; loadGaze();
+  });
+  showGaze(null);
+
+  // ---------------------------------------------------------------- live previews that look around
+  // The preview pages are the real Chip page (same origin), pinned with &gaze= so nothing else moves the eyes; every
+  // 1.5 s we set the same CSS variables buddy.js's look() sets (chip.js reads --lx/--ly/--near). Only while on screen.
+  const looks = [], LOOK_CYCLE = [[0, 0], [-1, 0], [1, 0], [0, -1]];
+  let lookStep = 0, lookTick = 0;
+  function aim(frame, [x, y]) {
+    try {
+      const st = frame.contentDocument.getElementById("face").style;
+      st.setProperty("--lx", (x * 7).toFixed(2) + "vmin"); st.setProperty("--ly", (y * 5).toFixed(2) + "vmin"); st.setProperty("--near", "0");
+    } catch (e) { /* still loading */ }
+  }
+  function lookTimer() {
+    const on = !document.hidden && looks.some((l) => l.visible);
+    if (on && !lookTick) lookTick = setInterval(() => { const g = LOOK_CYCLE[lookStep++ % LOOK_CYCLE.length]; for (const l of looks) if (l.visible) aim(l.frame, g); }, 1500);
+    else if (!on && lookTick) { clearInterval(lookTick); lookTick = 0; }
+  }
+  function addLook(wrap) {  // wrap = .look with one iframe; returns the object whose .url you set
+    const l = { wrap, frame: $("iframe", wrap), visible: false, want: "", shown: "", set url(u) { this.want = u; this.load(); },
+      load() { if (this.visible && this.want && this.shown !== this.want) { this.shown = this.want; this.frame.src = this.want; } } };
+    new ResizeObserver(() => { l.frame.style.transform = `scale(${wrap.clientWidth / 640})`; }).observe(wrap);
+    new IntersectionObserver((es) => { l.visible = es[es.length - 1].isIntersecting; l.load(); lookTimer(); }).observe(wrap);
+    l.frame.addEventListener("load", () => aim(l.frame, LOOK_CYCLE[(lookStep + LOOK_CYCLE.length - 1) % LOOK_CYCLE.length]));
+    looks.push(l);
+    return l;
+  }
+  document.addEventListener("visibilitychange", lookTimer);
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  async function copyText(text, what) {
+    try { await navigator.clipboard.writeText(text); toast(what + " copied ✓"); }
+    catch (e) {
+      const t = mk("textarea"); t.value = text; document.body.appendChild(t); t.select();
+      const ok = document.execCommand("copy"); t.remove();
+      toast(ok ? what + " copied ✓" : "Couldn't copy: select the text and copy it yourself", !ok);
+    }
+  }
+
+  // ---------------------------------------------------------------- eye styles
+  let EYES = null, eyeBuilt = false, pupilFor = "", eyePreviewKey = "";
+  fetch("/preview/pack.json").then((r) => (r.ok ? r.json() : null)).then((pack) => {
+    if (!pack) return;
+    EYES = pack.eyes;
+    if (window.ChipPack && window.ChipPlayer) ChipPack.use(pack);
+    if (S) renderLook();
+  }).catch(() => {});
+  function renderEyes() {
+    const box = $("#eyes");
+    if (!EYES) return;
+    if (!eyeBuilt) {
+      eyeBuilt = true;
+      for (const [id, st] of Object.entries(EYES.styles)) {
+        const b = mk("button", "chip");
+        b.dataset.k = "eyeStyle"; b.dataset.v = id;
+        if (window.ChipPack?.pack) {
+          const canvas = mk("canvas", "eye-preview");
+          canvas.setAttribute("aria-hidden", "true");
+          b.append(canvas);
+        }
+        const text = mk("span");
+        text.append(mk("b", "", st.label), mk("small", "", st.blurb || ""));
+        b.append(text);
+        $("#eye-styles").append(b);
+      }
+    }
+    const cur = Object.hasOwn(EYES.styles, S.eyeStyle) ? S.eyeStyle : EYES.default, st = EYES.styles[cur];
+    box.classList.toggle("paused", !!S.skin);
+    $("#eyes-skin").hidden = !S.skin;
+    const accent = (S.accent === "custom" ? S.accentColor : ACCENTS[S.accent]) || ACCENTS.cyan;
+    const previewKey = JSON.stringify([accent, S.showPupils, S.pupilSize]);
+    for (const b of $$("#eye-styles .chip")) {
+      const id = b.dataset.v, canvas = $(".eye-preview", b);
+      b.setAttribute("aria-pressed", String(id === cur));
+      if (canvas && previewKey !== eyePreviewKey) {
+        // Render a still through the phone's player so each card uses the actual pack art.
+        const pack = ChipPack.pack, player = ChipPlayer(pack, canvas);
+        player.setEyes(id, S.pupilSize, S.showPupils);
+        ChipPack.setAccent(accent, 0);
+        player.setScene(pack.states.face);
+        player.setMood("neutral");
+        player.renderAt(0);
+      }
+    }
+    eyePreviewKey = previewKey;
+    const sizes = st.pupils || [], size = sizes.includes(S.pupilSize) ? S.pupilSize : st.pupilDefault;
+    $("#pupil-row").hidden = !sizes.length || !S.showPupils;
+    if (pupilFor !== cur) {   // the sizes this style offers
+      pupilFor = cur;
+      $("#pupil-pick").replaceChildren(...sizes.map((z) => { const b = mk("button", "chip", z); b.dataset.k = "pupilSize"; b.dataset.v = z; return b; }));
+    }
+    for (const b of $$("#pupil-pick .chip")) b.setAttribute("aria-pressed", String(b.dataset.v === size));
+  }
+
+  // ---------------------------------------------------------------- make your own Chip
+  let skinList = [], skinConfirm = "", skinRename = "", skinLook = null, lastReport = null;
+  // the name a skin goes by on the phone ("Hi! I'm …"): 1-40 characters, chosen at install and changeable later
+  const nameInput = (value, label) => {
+    const i = mk("input"); i.type = "text"; i.maxLength = 40; i.value = value || ""; i.spellcheck = false; i.setAttribute("aria-label", label);
+    return i;
+  };
+  const cleanName = (v) => v.replace(/\s+/g, " ").trim().slice(0, 40);
+  // why the skin prompt didn't load: no Node.js on this laptop (the skin checker is a Node script), else the bridge
+  async function promptFail() {
+    const c = await fetch("/caps", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (c && c.skins === false) return "Skins need Node.js on this laptop, and it isn't installed. On Windows, run the installer again (Install Chip.cmd): it downloads it. Or get it from nodejs.org (the LTS version), then restart Chip: run chip.py restart, or sign out and in.";
+    return "Couldn't load the prompt. Is the desk buddy bridge running?";
+  }
+  async function loadPrompt() {   // one master prompt for every subject and screen
+    const box = $("#mk-prompt");
+    const r = await fetch("/skins/prompt", { cache: "no-store" }).then((x) => (x.ok ? x.text() : null)).catch(() => null);
+    if (r === null) { box.value = await promptFail(); return; }
+    box.value = r; box.scrollTop = 0; $("#mk-copy").disabled = false;
+  }
+  $("#mk-copy").addEventListener("click", () => copyText($("#mk-prompt").value, "Prompt"));
+  loadPrompt();
+
+  async function checkSkin(text) {
+    const out = $("#mk-out");
+    $("#mk-result").hidden = false;
+    out.replaceChildren(mk("p", "hint", "Checking…"));
+    if (new Blob([text]).size > 600 * 1024) return showReport({ ok: false, errors: [{ path: "$", problem: "the file is bigger than 600 KB", fix: "shrink it: fewer or smaller sprites, fewer frames, no extra blank lines" }],
+      warnings: [], message: "Your Chip skin didn't pass the check. Fix exactly these problems, keep everything else, and send the complete JSON again:\n1. $: the file is bigger than 600 KB. Fix: shrink it: fewer or smaller sprites, fewer frames, no extra blank lines." });
+    const res = await fetch("/skins/check", { method: "POST", headers: { "Content-Type": "text/plain" }, body: text }).catch(() => null);
+    const r = res && res.ok ? await res.json().catch(() => null) : null;
+    if (!r) { out.replaceChildren(mk("p", "res-head bad", res ? "The check didn't run (" + res.status + "). Try again." : "Couldn't reach the bridge. Is it running?")); return; }
+    showReport(r);
+  }
+  // a failed check, the way the skin maker and the headphones maker both show it: each problem with its path and fix,
+  // and the message to paste back to the AI
+  function showProblems(out, r) {
+    const n = r.errors.length + (r.omitted || 0);
+    out.append(mk("p", "res-head bad", `Chip can't use this yet: ${n} problem${n === 1 ? "" : "s"} to fix`));
+    const ol = mk("ol", "errs");
+    for (const e of r.errors) {
+      const li = mk("li");
+      li.append(mk("code", "", e.path), mk("span", "", " " + e.problem), mk("small", "", "Fix: " + e.fix));
+      ol.append(li);
+    }
+    out.append(ol);
+    if (r.omitted) out.append(mk("p", "hint", `${r.omitted} more will show up after you fix these.`));
+    const acts = mk("div", "acts"), copy = mk("button", "chip go", "Copy message for your AI");
+    copy.addEventListener("click", () => copyText(r.message, "Message"));
+    acts.append(copy);
+    out.append(acts, mk("p", "hint", "Paste it into the same AI chat. It fixes exactly these and sends the whole file again; upload that here."));
+  }
+  function showNotes(out, r) {   // the optional notes of a passing check
+    if (!r.warnings || !r.warnings.length) return;
+    const d = mk("details"), ul = mk("ul");
+    d.append(mk("summary", "", `${r.warnings.length} optional note${r.warnings.length === 1 ? "" : "s"}: fine to leave`));
+    for (const w of r.warnings) ul.append(mk("li", "", `${w.path}: ${w.problem}. ${w.fix}`));
+    d.append(ul); out.append(d);
+  }
+  function showReport(r) {
+    lastReport = r;
+    const out = $("#mk-out");
+    out.replaceChildren();
+    if (!r.ok) return showProblems(out, r);
+    const sk = r.skin || {};
+    out.append(mk("p", "res-head good", `✓ “${sk.name || sk.id}”${sk.author ? " by " + sk.author : ""} passes the check`));
+    showNotes(out, r);
+    const wrap = mk("div", "look"); wrap.append(mk("iframe")); wrap.firstChild.title = "Skin preview"; wrap.firstChild.tabIndex = -1;
+    out.append(wrap);
+    if (skinLook) looks.splice(looks.indexOf(skinLook), 1);
+    skinLook = addLook(wrap);
+    skinLook.url = `/preview/index.html?screen=0&mood=neutral&skin=draft&gaze=0,0&_=${Date.now()}`;
+    const nameBox = mk("label", "name"), name = nameInput(sk.name, "Character name");
+    nameBox.append(mk("span", "", "Character name (shown when it says hi on the phone)"), name);
+    out.append(nameBox);
+    const acts = mk("div", "acts"), use = mk("button", "chip go", "Use on Chip");
+    use.addEventListener("click", async () => {
+      const n = cleanName(name.value);
+      if (!n) return toast("Give your character a name first", true);
+      use.disabled = true;
+      const res = await fetch("/skins/install", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n }) }).catch(() => null);
+      const body = res ? await res.json().catch(() => null) : null;
+      if (!res || !res.ok || !Array.isArray(body)) {
+        use.disabled = false;
+        if (body && body.report) return showReport(body.report);
+        return toast(body && body.error ? body.error : "Couldn't install it. Is the bridge running?", true);
+      }
+      skinList = body; skinConfirm = "";
+      await save({ skin: sk.id });
+      nameBox.remove();
+      acts.replaceChildren(mk("span", "res-head good", `✓ ${n} is on now. The phone picks it up within a minute.`));
+      renderSkins();
+    });
+    acts.append(use);
+    if (skinList.some((x) => x.id === sk.id)) acts.append(mk("span", "hint", `Replaces your installed “${sk.id}”.`));
+    out.append(acts);
+  }
+  $("#mk-file").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";   // the same file can be picked again after fixing it
+    if (!f) return;
+    $("#mk-paste").value = "";
+    checkSkin(await f.text());
+  });
+  $("#mk-check").addEventListener("click", () => {
+    const t = $("#mk-paste").value;
+    if (!t.trim()) return toast("Paste the JSON first, or pick a file", true);
+    checkSkin(t);
+  });
+
+  async function loadSkins() {
+    const r = await fetch("/skins", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (r) { skinList = r; renderSkins(); renderPhones(); }
+  }
+  // ---- "Make headphones" / "Redo headphones" on a skin row: a prompt fitted to that skin, an upload, the check, a preview of the
+  // skin wearing the pair (the unsaved draft), and Save. One panel is open at a time; it sits under its row and is kept
+  // across re-renders (rebuilding it would reload the preview). Every text goes in with textContent.
+  let hpFor = "", hp = null, skinsSig = "";
+  function hpClose() {
+    if (hp && hp.look) looks.splice(looks.indexOf(hp.look), 1);
+    hp = null; hpFor = "";
+  }
+  function hpOpen(k) {
+    hpClose();
+    hpFor = k.id; hp = hpBuild(k);
+  }
+  function hpBuild(k) {
+    const id = encodeURIComponent(k.id), title = k.name || k.id;
+    const replace = () => skinList.some((x) => x.id === k.id && x.hasHeadphones);   // asked each time: saving a pair makes the next one a replacement
+    const st = { el: mk("div", "hp-maker"), look: null };
+    const step = (...kids) => { const d = mk("div", "step"); d.append(...kids); return d; };
+    const prompt = mk("textarea"), copy = mk("button", "chip", "Copy prompt");
+    prompt.readOnly = true; prompt.rows = 5; prompt.value = "Loading the prompt…"; prompt.setAttribute("aria-label", "Headphones prompt for your AI chat");
+    copy.disabled = true;
+    fetch(`/skins/${id}/phones-prompt`, { cache: "no-store" }).then((x) => (x.ok ? x.text() : null)).catch(() => null).then(async (t) => {
+      prompt.value = t === null ? await promptFail() : t; prompt.scrollTop = 0; copy.disabled = t === null;
+    });
+    copy.addEventListener("click", () => copyText(prompt.value, "Prompt"));
+    const how = mk("ol", "howto");
+    for (const t of ["Click Copy prompt and paste it into an AI chat (any that can read long messages).",
+      `The prompt already describes the colours and face of “${title}”, so the AI draws a pair that fits. Add what you want: foam, metal, a colour.`,
+      "Download the JSON file it makes (or copy its code block) and upload it below."]) how.append(mk("li", "", t));
+    const file = mk("input"), paste = mk("textarea"), checkBtn = mk("button", "chip", "Check it"), out = mk("div");
+    file.type = "file"; file.accept = ".json,application/json,text/plain"; file.setAttribute("aria-label", "Headphones JSON file");
+    paste.rows = 3; paste.spellcheck = false; paste.placeholder = "…or paste the JSON your AI sent"; paste.setAttribute("aria-label", "Paste the headphones JSON");
+    const result = step(mk("h3", "", "Result"), out);
+    result.hidden = true;
+
+    async function run(text) {
+      result.hidden = false;
+      if (st.look) { looks.splice(looks.indexOf(st.look), 1); st.look = null; }
+      out.replaceChildren(mk("p", "hint", "Checking…"));
+      const res = await fetch(`/skins/${id}/headphones/check${replace() ? "?replace=1" : ""}`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: text }).catch(() => null);
+      const r = res && res.ok ? await res.json().catch(() => null) : null;
+      if (!r) return out.replaceChildren(mk("p", "res-head bad", res ? "The check didn't run (" + res.status + "). Try again." : "Couldn't reach the bridge. Is it running?"));
+      out.replaceChildren();
+      if (!r.ok) return showProblems(out, r);
+      out.append(mk("p", "res-head good", `✓ These headphones fit “${title}” and pass the check`));
+      showNotes(out, r);
+      const wrap = mk("div", "look"); wrap.append(mk("iframe")); wrap.firstChild.title = "Headphones preview"; wrap.firstChild.tabIndex = -1;
+      out.append(wrap);
+      st.look = addLook(wrap);
+      st.look.url = `/preview/index.html?screen=0&mood=neutral&gaze=0,0&music&skin=${id}&phones=skin&hpdraft=1&_=${Date.now()}`;
+      const acts = mk("div", "acts"), save = mk("button", "chip go", replace() ? "Replace headphones" : "Save headphones");
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        const sres = await fetch(`/skins/${id}/headphones/install`, { method: "POST" }).catch(() => null);
+        const body = sres ? await sres.json().catch(() => null) : null;
+        if (!sres || !sres.ok || !Array.isArray(body)) {
+          save.disabled = false;
+          if (body && body.report) { out.replaceChildren(); return showProblems(out, body.report); }
+          return toast(body && body.error ? body.error : "Couldn't save it. Is the bridge running?", true);
+        }
+        skinList = body;
+        if (st.look) { looks.splice(looks.indexOf(st.look), 1); st.look = null; }
+        out.replaceChildren(mk("p", "res-head good", `✓ ${title} has its headphones. The phone picks them up within a minute.`));
+        renderSkins(); renderPhones();
+      });
+      acts.append(save);
+      out.append(acts);
+    }
+    file.addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      paste.value = "";
+      run(await f.text());
+    });
+    checkBtn.addEventListener("click", () => {
+      if (!paste.value.trim()) return toast("Paste the JSON first, or pick a file", true);
+      run(paste.value);
+    });
+    const close = mk("button", "chip", "Close"), acts1 = mk("div", "acts"), acts2 = mk("div", "acts");
+    close.addEventListener("click", () => { hpClose(); renderSkins(); });
+    acts1.append(copy); acts2.append(checkBtn, close);
+    st.look = null;
+    st.el.append(step(mk("h3", "", `${replace() ? "Redo" : "Make"} headphones for “${title}”`), how, prompt, acts1,
+      mk("p", "hint", replace() ? "Saving replaces the pair this skin has now." : "The pair belongs to this skin: it is worn while music plays.")),
+      step(file, paste, acts2), result);
+    return st;
+  }
+  function renderSkins() {
+    const box = $("#mk-list");
+    if (!box) return;
+    if (skinRename && document.activeElement && document.activeElement.tagName === "INPUT" && box.contains(document.activeElement)) return;  // don't wipe a name being typed
+    if (hpFor && !skinList.some((k) => k.id === hpFor)) hpClose();   // the skin was deleted
+    const sig = JSON.stringify([skinList, S && S.skin, skinConfirm, skinRename, hpFor]);
+    if (hp && sig === skinsSig && box.contains(hp.el)) return;   // nothing to redraw: keep the open panel (and its preview) as it is
+    skinsSig = sig;
+    $("#mk-own").disabled = !(S && S.skin);
+    if (!skinList.length) return box.replaceChildren(mk("p", "empty", "No skins yet. Make one above."));
+    box.replaceChildren(...skinList.flatMap((k) => {
+      const row = mk("div", "skin-row"), txt = mk("div", "txt"), active = !!(S && S.skin === k.id);
+      txt.append(mk("b", "", k.name || k.id), mk("small", "", [k.author, (k.bytes / 1024).toFixed(1) + " KB"].filter(Boolean).join(" · ")));
+      row.append(txt);
+      if (active) row.append(mk("span", "tag", "In use"));
+      if (skinConfirm === k.id) {   // the confirmation lives in the row, no browser dialog
+        const yes = mk("button", "chip", "Yes, delete"), no = mk("button", "chip", "Cancel");
+        yes.addEventListener("click", async () => {
+          const ok = await fetch(`/skins/${encodeURIComponent(k.id)}/delete`, { method: "POST" }).then((x) => x.ok).catch(() => false);
+          skinConfirm = "";
+          if (!ok) toast("Couldn't delete it", true); else toast("Deleted ✓");
+          await loadSkins(); loadSettings();
+        });
+        no.addEventListener("click", () => { skinConfirm = ""; renderSkins(); });
+        row.append(mk("span", "ask", `Delete “${k.name || k.id}”?`), yes, no);
+      } else if (skinRename === k.id) {   // rename in the row
+        const inp = nameInput(k.name, "New name"), ok = mk("button", "chip go", "Save"), no = mk("button", "chip", "Cancel");
+        const send = async () => {
+          const n = cleanName(inp.value);
+          if (!n) return toast("The name can't be empty", true);
+          const res = await fetch(`/skins/${encodeURIComponent(k.id)}/rename`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: n }) }).catch(() => null);
+          const body = res && res.ok ? await res.json().catch(() => null) : null;
+          if (!Array.isArray(body)) return toast("Couldn't rename it", true);
+          skinList = body; skinRename = ""; renderSkins(); renderPhones(); toast("Renamed ✓");
+        };
+        ok.addEventListener("click", send);
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); if (e.key === "Escape") { skinRename = ""; renderSkins(); } });
+        no.addEventListener("click", () => { skinRename = ""; renderSkins(); });
+        row.replaceChildren(inp, ok, no);
+        setTimeout(() => inp.focus(), 0);
+      } else {
+        if (!active) { const use = mk("button", "chip", "Use"); use.addEventListener("click", () => save({ skin: k.id })); row.append(use); }
+        const ren = mk("button", "chip", "Rename"), del = mk("button", "chip", "Delete");
+        const phones = mk("button", "chip", k.hasHeadphones ? "Redo headphones" : "Make headphones");
+        phones.setAttribute("aria-expanded", String(hpFor === k.id));
+        phones.addEventListener("click", () => { if (hpFor === k.id) hpClose(); else hpOpen(k); skinConfirm = ""; skinRename = ""; renderSkins(); });
+        ren.addEventListener("click", () => { skinRename = k.id; skinConfirm = ""; renderSkins(); });
+        del.addEventListener("click", () => { skinConfirm = k.id; skinRename = ""; renderSkins(); });
+        row.append(phones, ren, del);
+      }
+      return hp && hpFor === k.id ? [row, hp.el] : [row];
+    }));
+  }
+  $("#mk-own").addEventListener("click", () => save({ skin: "" }));
+  // the default-headphones picker: one card for Chip's own, one per installed skin that has a pair. Each card is a still
+  // picture of just the headphones (the preview page's ?only=phones: no face, no animation, no eye look). Rebuilt only
+  // when the list, a name or the active skin changes; the chosen card is just re-marked. Names come from users: textContent only.
+  let phonesSig = "";
+  function renderPhones() {
+    const box = $("#phones-pick");
+    if (!box || !S) return;
+    const list = skinList.filter((k) => k.hasHeadphones), sig = JSON.stringify([S.skin, list.map((k) => [k.id, k.name])]);
+    if (sig !== phonesSig) {
+      phonesSig = sig;
+      const q = (who) => `/preview/index.html?only=phones&screen=0&mood=neutral&music&skin=${encodeURIComponent(S.skin || "")}&phones=${encodeURIComponent(who)}`;
+      box.replaceChildren(...[["", "Chip's own"], ...list.map((k) => [k.id, k.name || k.id])].map(([id, label]) => {
+        const b = mk("button", "chip"), wrap = mk("div", "look"), frame = mk("iframe");
+        frame.title = label + " headphones"; frame.tabIndex = -1; frame.src = q(id || "chip");
+        wrap.append(frame);
+        // scale the frame to the card (the same as the live looks, without their timer)
+        new ResizeObserver(() => { frame.style.transform = `scale(${wrap.clientWidth / 640})`; }).observe(wrap);
+        b.dataset.phones = id;
+        b.append(wrap, mk("b", "", label));
+        b.addEventListener("click", () => save({ phonesDefault: id }));
+        return b;
+      }));
+    }
+    const cur = list.some((k) => k.id === S.phonesDefault) ? S.phonesDefault : "";
+    for (const b of $$("#phones-pick .chip")) b.setAttribute("aria-pressed", String(b.dataset.phones === cur));
+  }
+  function renderLook() { renderEyes(); renderSkins(); renderPhones(); }
+  loadSkins();
+
+  // ---------------------------------------------------------------- connections (the link to the phone, pairing a new one)
+  // Endpoints: GET /link, /link/pair; POST /link/reconnect|find|ip|forget|doctor, /link/pair/start|confirm|cancel and /link/phone/restart|stop|autostart.
+  // The POSTs need Origin http://127.0.0.1:8765 exactly, so the dashboard must be opened at that address.
+  const HOME_ORIGIN = "http://127.0.0.1:8765";
+  let pair = null, pairAt = 0, pairResult = null, wizSig = "", wizMsg = null;
+  const connMsg = (text, kind = "") => {
+    const m = $("#conn-msg");
+    m.hidden = !text; m.textContent = text || "";
+    m.style.color = kind === "bad" ? "var(--bad)" : kind === "good" ? "var(--good)" : "";
+  };
+  async function linkPost(path, body) {
+    try {
+      const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      return { status: r.status, data: await r.json().catch(() => ({})) };
+    } catch (e) { return { status: 0, data: { error: "the bridge isn't answering" } }; }
+  }
+  const WHY = { "paused": "Paused: turn off “Pause the link” to reconnect.", "not home network": "This network isn't in your home networks",
+    "forbidden": `Open the dashboard at ${HOME_ORIGIN} for this.` };
+  const why = (d) => d.message || (d.error === "not home network" ? "This network isn't in your home networks." : WHY[d.error] || d.error || "failed");
+  async function busy(btn, label, fn) {
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = label;
+    try { await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+  }
+  const fmtDur = (s) => (s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 172800 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} m` : `${Math.floor(s / 86400)} days`);
+  const shortFp = (fp) => (fp ? fp.slice(0, 14) + "…" + fp.slice(-6) : "");
+
+  function connectionLabel(link) {
+    if (!link.pinned) return "No phone paired";
+    if (link.reason === "paused") return "Connection paused";
+    if (link.reason === "connecting") return "Connecting to phone";
+    return "Phone disconnected";
+  }
+
+  function connReason(L) {
+    const n = L.laptop && L.laptop.ssid;
+    const text = {
+      "paused": "Paused. Turn off “Pause the link” to connect again.",
+      "not home network": `This network (${n || "unknown"}) isn't in your home networks, so Chip stays disconnected and doesn't scan here.`,
+      "not found": "The phone isn't answering. Is Termux open on it, and is it on this Wi-Fi? " +
+        (S && S.linkAutoFind ? "The bridge keeps looking for it." : "Auto-find is off, so try “Find phone”."),
+      "key mismatch": "The phone's SSH key changed. If you reset your phone, use Add phone to pair it again.",
+      "connecting": "Connecting to the phone…" }[L.reason];
+    return (text || L.reason || "") + (L.detail && L.reason !== "paused" ? ` (${L.detail})` : "");
+  }
+  // eye toggle: the card's addresses, network names and key are blurred (default) until shown; remembered in this browser
+  let connMask = localStorage.getItem("deskbuddy.connShow") !== "1";
+  function applyMask() {
+    const card = $("#conn-st").closest(".conn"), eye = $("#conn-eye");
+    card.classList.toggle("mask", connMask);
+    eye.textContent = connMask ? "Show details" : "Hide details";
+    eye.setAttribute("aria-pressed", String(connMask));
+    const t = connMask ? "Show connection details" : "Hide connection details";
+    eye.title = t; eye.setAttribute("aria-label", t);
+  }
+  function renderPhoneCtl() {
+    if (!$("#pc-restart")) return;
+    const up = !!(linkInfo && linkInfo.tunnel), auto = linkInfo ? linkInfo.phone_autostart : null;
+    for (const id of ["#pc-restart", "#pc-stop"]) if (!pcBusy) $(id).disabled = !up;
+    $("#pc-off").hidden = up;
+    const sw = $("#pc-auto");
+    if (!pcBusy) { sw.disabled = !up || auto === null || auto === undefined; if (auto !== null && auto !== undefined) sw.checked = auto; }
+  }
+  function renderConn() {
+    if (!$("#conn-st")) return;
+    applyMask();
+    renderPhoneCtl();
+    const bad = location.origin !== HOME_ORIGIN, o = $("#conn-origin");
+    o.hidden = !bad;
+    if (bad) o.textContent = `You opened this page at ${location.origin}. Link buttons and link settings only work at ${HOME_ORIGIN}; the bridge ignores them from anywhere else.`;
+    if (S) {
+      const port = $("#conn-port");
+      if (document.activeElement !== port) port.value = S.sshPort;
+      const nets = S.linkNetworks || [], here = linkInfo && linkInfo.laptop && linkInfo.laptop.ssid;
+      const list = nets.map((n) => {
+        const b = document.createElement("button");
+        b.className = "chip"; b.dataset.net = n; if (!connMask) b.title = `Remove ${n}`; b.setAttribute("aria-label", connMask ? "Remove network" : `Remove ${n}`);
+        const t = document.createElement("span"); t.textContent = n;
+        const x = document.createElement("b"); x.textContent = "×";
+        b.append(t, x);
+        return b;
+      });
+      const add = document.createElement("button");
+      add.className = "chip go"; add.id = "conn-addnet";
+      add.textContent = here ? `Add this network (${here})` : "Add this network";
+      add.disabled = !here || nets.includes(here) || nets.length >= 10;
+      if (!nets.length) { const none = document.createElement("span"); none.className = "none"; none.textContent = "None yet. "; list.push(none); }
+      $("#conn-nets").replaceChildren(...list, add);
+    }
+    const L = linkInfo, box = $("#conn-st");
+    $("#conn-open-add").hidden = !L || L.pinned || bad;
+    const canRecover = L && L.pinned && !L.tunnel && !bad;
+    const find = canRecover && L.reason === "not found" && !S?.linkAutoFind;
+    const reconnect = canRecover && !find && !["key mismatch", "paused", "connecting", "not home network"].includes(L.reason);
+    $("#conn-find").classList.toggle("go", !!find);
+    $("#conn-reconnect").classList.toggle("go", !!reconnect);
+    if (!L) {
+      box.className = "st"; $("#conn-main").textContent = "The bridge isn't answering"; $("#conn-why").textContent = ""; $("#conn-dl").replaceChildren();
+      return;
+    }
+    box.classList.toggle("up", L.tunnel);
+    box.classList.toggle("wait", L.pinned && ["connecting", "paused"].includes(L.reason));
+    box.classList.toggle("down", L.pinned && !L.tunnel && !box.classList.contains("wait"));
+    $("#conn-main").textContent = L.tunnel ? `Connected · up ${fmtDur(L.up_for)}` : connectionLabel(L);
+    $("#conn-why").textContent = L.tunnel || !L.pinned ? "" : connReason(L);
+    const rows = [], row = (k, v, cls = "") => rows.push(`<dt>${k}</dt><dd class="${cls}">${v}</dd>`), sens = (k, v) => row(k, v, "sens");
+    const lap = L.laptop || {}, w = phoneInfo && phoneInfo.wifi;
+    sens("Phone IP", esc(L.ip || "—") + (w && w.ip && w.ip !== L.ip ? ` <small>(phone says ${esc(w.ip)})</small>` : ""));
+    row("Round trip", L.rtt_ms != null ? `${L.rtt_ms} ms` : "—", L.rtt_ms == null ? "" : L.rtt_ms < 25 ? "good" : L.rtt_ms < 100 ? "warn" : "bad");
+    if (w) {
+      const hidden = !w.ssid || /unknown ssid/i.test(w.ssid);
+      sens("Phone Wi-Fi", hidden ? `hidden by Android <small>(Settings → Apps → Termux:API → Permissions → Location)</small>` : esc(w.ssid));
+      if (w.rssi != null) {
+        const q = w.rssi >= -55 ? ["excellent", "good"] : w.rssi >= -67 ? ["good", "good"] : w.rssi >= -75 ? ["fair", "warn"] : ["weak", "bad"];
+        row("Signal", `${Math.round(w.rssi)} dBm · ${q[0]}`, q[1]);
+      }
+      const band = w.freq ? (w.freq < 3000 ? "2.4 GHz" : w.freq < 5900 ? "5 GHz" : "6 GHz") : "";
+      if (w.speed || band) row("Link speed", [w.speed ? `${Math.round(w.speed)} Mbps` : "", band].filter(Boolean).join(" · "));
+    }
+    sens("Laptop", esc([lap.ssid, lap.ip].filter(Boolean).join(" · ") || "—") + (lap.subnet ? ` <small>${esc(lap.iface || "")} ${esc(lap.subnet)}</small>` : ""));
+    if (L.files) {  // PhoneLink.sync_files: compared with the laptop's phone/ each time the tunnel comes up
+      const F = { "up to date": ["Up to date", "good"], "updating": ["Updating…", "warn"], "checking": ["Checking…", ""], "failed": ["Failed", "bad"] }[L.files] || [L.files, ""];
+      row("Phone files", esc(F[0]) + (L.files === "failed" && L.files_detail ? ` <small>${esc(L.files_detail)}. Run ./deploy.sh to see why</small>` : ""), F[1]);
+    }
+    sens("Phone's ssh key", L.fingerprint ? `<code${connMask ? "" : ` title="${esc(L.fingerprint)}"`}>${esc(shortFp(L.fingerprint))}</code> <small>${esc(L.key_type || "")}</small>` : "not pinned yet");
+    $("#conn-dl").innerHTML = rows.join("");
+  }
+
+  // ---- buttons
+  $("#conn-open-add").addEventListener("click", () => {
+    const addPhone = $("#conn-rep");
+    addPhone.open = true;
+    $("summary", addPhone).focus();
+  });
+  $("#conn-eye").addEventListener("click", () => {
+    connMask = !connMask;
+    localStorage.setItem("deskbuddy.connShow", connMask ? "0" : "1");
+    renderConn();
+  });
+  $("#conn-reconnect").addEventListener("click", (e) => busy(e.currentTarget, "Reconnecting…", async () => {
+    const { status, data } = await linkPost("/link/reconnect");
+    connMsg(status === 200 ? "Reconnecting…" : why(data), status === 200 ? "good" : "bad");
+    setTimeout(loadPhone, 2500);
+  }));
+  $("#conn-find").addEventListener("click", (e) => busy(e.currentTarget, "Scanning…", async () => {
+    connMsg("Looking for the phone on this network (about 10 s)…");
+    const { status, data } = await linkPost("/link/find");
+    connMsg(status === 200 ? `Found the phone at ${data.ip}.` : why(data) === data.error ? `Not found on this network (${data.error}).` : why(data), status === 200 ? "good" : "bad");
+    loadPhone();
+  }));
+  $("#conn-checks").addEventListener("click", (e) => busy(e.currentTarget, "Checking…", async () => {
+    const pre = $("#conn-pre");
+    pre.hidden = false; pre.textContent = "Running checks (about 10 s)…";
+    const { data } = await linkPost("/link/doctor");
+    pre.textContent = (data.lines && data.lines.length ? data.lines.join("\n") : why(data)) + (data.lines ? (data.ok ? "\n\n✓ All checks passed" : "\n\n✗ Something needs attention (see →)") : "");
+  }));
+  $("#conn-setip").addEventListener("click", (e) => busy(e.currentTarget, "Checking…", async () => {
+    const ip = $("#conn-ip").value.trim();
+    if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return connMsg("Type an IPv4 address like 192.168.1.9", "bad");
+    const { status, data } = await linkPost("/link/ip", { ip });
+    connMsg(status === 200 ? `Using ${data.ip}: it presented the pinned key.` : data.error === "key mismatch" ? `${ip} answers, but not with the pinned phone key, so it was refused.` : why(data), status === 200 ? "good" : "bad");
+    if (status === 200) $("#conn-ip").value = "";
+    loadPhone();
+  }));
+  $("#conn-ip").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#conn-setip").click(); });
+  $("#conn-port-save").addEventListener("click", () => {
+    const n = Number($("#conn-port").value);
+    if (!Number.isInteger(n) || n < 1024 || n > 65535) return connMsg("The port must be a whole number from 1024 to 65535", "bad");
+    save({ sshPort: n });
+  });
+  $("#conn-nets").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b || !S) return;
+    if (b.id === "conn-addnet") {
+      const here = linkInfo && linkInfo.laptop && linkInfo.laptop.ssid;
+      if (here && !S.linkNetworks.includes(here)) save({ linkNetworks: [...S.linkNetworks, here] });
+    } else if (b.dataset.net) save({ linkNetworks: S.linkNetworks.filter((n) => n !== b.dataset.net) });
+  });
+
+  // ---- inline confirm (no alert())
+  function ask(text, yes, onYes, danger = true, sel = "#conn-ask") {
+    const box = $(sel);
+    box.hidden = false;
+    box.className = "ask";
+    box.innerHTML = `<div>${esc(text)}</div><div class="acts"><button class="chip ${danger ? "danger" : "go"}" data-ask="yes">${esc(yes)}</button><button class="chip" data-ask="no">Cancel</button></div>`;
+    box.querySelector('[data-ask="no"]').onclick = () => { box.hidden = true; };
+    box.querySelector('[data-ask="yes"]').onclick = async () => { box.hidden = true; await onYes(); };
+  }
+  $("#conn-forget-btn").addEventListener("click", () => ask(
+    "Disconnect this phone? The tunnel stops and Chip shows nothing until you switch to a phone again. It stays in Your phones.",
+    "Yes, disconnect", async () => {
+      const { status, data } = await linkPost("/link/forget");
+      connMsg(status === 200 ? "Disconnected. It is still in Your phones." : why(data), status === 200 ? "good" : "bad");
+      loadPhone();
+    }));
+
+  // ---- Chip on the phone (POST /link/phone/restart|stop|autostart; 409 while the tunnel is down)
+  const pcShow = (text, kind, lines) => {
+    const m = $("#pc-msg"), o = $("#pc-out");
+    m.hidden = !text; m.textContent = text || ""; m.style.color = kind === "bad" ? "var(--bad)" : kind === "good" ? "var(--good)" : "";
+    o.hidden = !(lines && lines.length); o.textContent = (lines || []).join("\n");
+  };
+  async function pcRun(btn, label, path, body, done) {
+    pcBusy = true; pcShow("");
+    await busy(btn, label, async () => {
+      const { status, data } = await linkPost(path, body);
+      if (status === 409 && data.error === "phone offline") pcShow(why(data), "bad");
+      else if (status === 200 && data.ok) pcShow(done(data), "good", data.lines);
+      else pcShow(why(data) === "failed" ? "That didn't work. Output below." : why(data), "bad", data.lines);
+    });
+    pcBusy = false; await loadPhone();
+  }
+  $("#pc-restart").addEventListener("click", (e) => pcRun(e.currentTarget, "Restarting…", "/link/phone/restart", {},
+    () => "Restarted. The face reloads by itself within a minute."));
+  $("#pc-stop").addEventListener("click", () => ask(
+    "Stop Chip on the phone? This also stops the phone's ssh server, so the connection ends and this laptop can't start Chip again. " +
+    "To start it again you need the phone: open Termux or type chip-start.",
+    "Yes, stop Chip", () => pcRun($("#pc-stop"), "Stopping…", "/link/phone/stop", {},
+      (d) => `Chip is stopped. ${d.needs_hand || "To start it again you need the phone: open Termux or type chip-start."}`), true, "#pc-ask"));
+  $("#pc-auto").addEventListener("change", async (e) => {
+    const sw = e.currentTarget, on = sw.checked;
+    pcBusy = true; sw.disabled = true; pcShow("");
+    const { status, data } = await linkPost("/link/phone/autostart", { on });
+    if (status === 200 && data.ok) pcShow(on ? "Chip will start when the phone starts (Termux:Boot must be installed)." : "Chip won't start by itself when the phone starts. Open Termux to start it.", "good");
+    else { sw.checked = !on; pcShow(why(data), "bad", data.lines); }
+    pcBusy = false; await loadPhone();
+  });
+
+  // ---- This laptop (GET /bridge; POST /bridge/stop|restart|autostart): the bridge itself, through chip.py
+  let bridgeInfo = null;
+  const lpShow = (text, kind) => {
+    const m = $("#lp-msg");
+    m.hidden = !text; m.textContent = text || ""; m.style.color = kind === "bad" ? "var(--bad)" : kind === "good" ? "var(--good)" : "";
+  };
+  async function loadBridge() {
+    const r = await fetch("/bridge", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) return;
+    bridgeInfo = r;
+    $("#lp-cmd").textContent = r.startCommand;
+    const sw = $("#lp-auto");
+    sw.checked = r.autostart === true; sw.disabled = r.autostart === null;
+    $("#lp-manual").hidden = r.autostart !== false;
+    MAN_OS = { windows: "Windows", macos: "macOS", linux: "Linux" }[r.os] || "Linux";
+    document.querySelectorAll(".man-os").forEach((e) => { e.textContent = MAN_OS; });
+    if (r.autostart === null) $("#lp-auto-sub").textContent = "Chip isn't set up to start by itself here: run the installer (install.sh or install.py).";
+  }
+  const startCmd = () => (bridgeInfo && bridgeInfo.startCommand) || "python3 laptop/chip.py start";
+  async function waitBack(oldPid) {  // the bridge is restarting: poll until a new one answers
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const r = await fetch("/bridge", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+      if (r && r.pid !== oldPid) return true;
+    }
+    return false;
+  }
+  $("#lp-restart").addEventListener("click", (e) => busy(e.currentTarget, "Restarting…", async () => {
+    lpShow("");
+    const old = bridgeInfo && bridgeInfo.pid;
+    const { status, data } = await linkPost("/bridge/restart");
+    if (status !== 200 || !data.ok) return lpShow(why(data), "bad");
+    lpShow("Restarting Chip…");
+    if (await waitBack(old)) { lpShow("Chip restarted.", "good"); loadBridge(); loadPhone(); }
+    else lpShow(`Chip didn't come back within 40 s. In a terminal: ${startCmd()}`, "bad");
+  }));
+  $("#lp-stop").addEventListener("click", () => ask(
+    `Stop Chip on this laptop? The dashboard closes too, and the phone shows nothing until Chip runs again. To start again, in a terminal: ${startCmd()}`,
+    "Yes, stop Chip", async () => {
+      const { status, data } = await linkPost("/bridge/stop");
+      if (status !== 200 || !data.ok) return lpShow(why(data), "bad");
+      lpShow(`Chip is stopping. This page stops working in a moment. To start Chip again, in a terminal: ${data.startCommand || startCmd()}`, "good");
+    }, true, "#lp-ask"));
+  $("#lp-auto").addEventListener("change", async (e) => {
+    const sw = e.currentTarget, on = sw.checked;
+    sw.disabled = true; lpShow("");
+    const { status, data } = await linkPost("/bridge/autostart", { on });
+    if (status === 200 && data.ok) lpShow(on ? "Chip will start when the laptop starts." : `Chip won't start by itself. To start it: ${startCmd()}`, "good");
+    else { sw.checked = !on; lpShow(why(data), "bad"); }
+    await loadBridge();
+  });
+  loadBridge();
+
+  // ---- saved phones (GET /link/phones; POST /link/phones/switch|rename|remove)
+  let phones = null, phSig = "", phEdit = null, phNote = {};
+  async function loadPhones() {
+    const r = await fetch("/link/phones", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (r) { phones = r; renderPhones(); }
+  }
+  function renderPhones() {
+    const box = $("#conn-phones");
+    if (!box || !phones || phEdit) return;
+    const sig = JSON.stringify([phones, phNote, linkInfo && linkInfo.reason, linkInfo && linkInfo.tunnel]);
+    if (sig === phSig) return;
+    phSig = sig;
+    const list = phones.phones || [];
+    if (!list.length) { box.innerHTML = `<p class="none">No saved phones</p>`; return; }
+    box.innerHTML = list.map((p) => {
+      const mismatch = (p.active && linkInfo && linkInfo.reason === "key mismatch") || phNote[p.id] === "key mismatch";
+      const badge = p.active ? (p.online ? ["Connected", "good"] : ["Active, offline", "warn"]) : ["Offline", ""];
+      const seen = p.online ? "now" : p.lastSeen ? when(p.lastSeen) : "never";
+      return `<div class="ph${p.active ? " active" : ""}" data-id="${esc(p.id)}"><div class="who">` +
+        `<button class="nm" data-act="rename" title="Click to rename">${esc(p.name || "Phone")}</button>` +
+        `<small>Last seen ${esc(seen)} · <span class="ph-ip">${esc(p.ip || "no address yet")}</span></small>` +
+        (phNote[p.id] ? `<small style="color:var(--warn)">${esc(phNote[p.id] === "key mismatch" ? "Key mismatch: Termux was reset on that phone." : phNote[p.id])}</small>` : "") +
+        `</div><span class="badge ${badge[1]}">${badge[0]}</span><div class="acts">` +
+        (mismatch ? `<button class="chip go" data-act="pair">Pair again</button>` : "") +
+        (p.active ? "" : `<button class="chip" data-act="switch">Switch to this phone</button>`) +
+        `<button class="chip" data-act="again" title="Opens the Add phone wizard: run its command in Termux again, then type the code">Set up again</button>` +
+        `<button class="chip danger" data-act="remove">Remove…</button></div></div>`;
+    }).join("");
+  }
+  function startRename(row) {
+    const id = row.dataset.id, p = phones.phones.find((x) => x.id === id), b = row.querySelector(".nm");
+    if (!p) return;
+    phEdit = id;
+    const inp = document.createElement("input");
+    inp.className = "nm"; inp.id = "conn-phname"; inp.type = "text"; inp.maxLength = 32; inp.value = p.name || ""; inp.setAttribute("aria-label", "Phone name");
+    b.replaceWith(inp); inp.focus(); inp.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return; done = true;
+      const name = inp.value.trim();
+      if (save && name && name !== p.name) {
+        const { status, data } = await linkPost("/link/phones/rename", { id, name });
+        if (status !== 200) connMsg(why(data), "bad");
+      }
+      phEdit = null; phSig = ""; loadPhones();
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); });
+    inp.addEventListener("blur", () => finish(true));
+  }
+  $("#conn-phones").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-act]");
+    if (!b) return;
+    const row = b.closest(".ph"), id = row.dataset.id, p = phones.phones.find((x) => x.id === id);
+    if (b.dataset.act === "rename") return startRename(row);
+    if (b.dataset.act === "pair") { const d = $("#conn-rep"); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (b.dataset.act === "again") {  // same wizard: the setup command is safe to run again, nothing is trusted until the code is typed
+      const d = $("#conn-rep"); d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!(pair && pair.active)) await startPair(!!(linkInfo && linkInfo.pinned && linkInfo.tunnel));
+      wizMsg = { bad: false, text: `Setting up ${p.name} again: run the command below in Termux on that phone, then type the code it shows.` };
+      wizSig = ""; renderWiz();
+      return;
+    }
+    if (b.dataset.act === "remove") {
+      return ask(`Remove “${p.name}” from the list? ${p.active ? "It is the connected phone, so the tunnel stops. " : ""}To use it again you pair it with the code.`,
+        "Yes, remove it", async () => {
+          const { status, data } = await linkPost("/link/phones/remove", { id });
+          connMsg(status === 200 ? `Removed ${p.name}.` : why(data), status === 200 ? "good" : "bad");
+          phSig = ""; loadPhones(); loadPhone();
+        }, true, "#conn-phask");
+    }
+    if (b.dataset.act === "switch") await busy(b, "Switching…", async () => {
+      const { status, data } = await linkPost("/link/phones/switch", { id });
+      phNote = {};
+      if (status !== 200) connMsg(why(data), "bad");
+      else { connMsg(data.note ? `Switched to ${p.name}, but: ${data.note}` : `Switched to ${p.name}. Connecting…`, data.note ? "bad" : "good"); }
+      phSig = ""; await loadPhones(); await loadPhone();
+      setTimeout(async () => {  // the tunnel needs a moment: a key mismatch shows up in /link
+        await loadPhone();
+        if (linkInfo && linkInfo.reason === "key mismatch") { phNote[id] = "key mismatch"; phSig = ""; renderPhones(); }
+      }, 4000);
+    });
+  });
+
+  // ---- pairing wizard
+  async function loadPair() {
+    const r = await fetch("/link/pair", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) return;
+    pair = r; pairAt = Date.now();
+    renderWiz();
+  }
+  function renderWiz() {
+    const wiz = $("#conn-wiz"), p = pair || { active: false };
+    const sig = JSON.stringify([pairResult, wizMsg, p.active, p.expired, p.serving, p.script_by, p.fetched_by, p.candidate, p.wrong_codes, p.error, p.command, p.firewall]);
+    if (sig === wizSig) return updateCount();
+    const keep = $("#wiz-code") ? $("#wiz-code").value : "";
+    wizSig = sig;
+    const msg = wizMsg ? `<p class="hint" style="color:${wizMsg.bad ? "var(--bad)" : "var(--good)"}">${esc(wizMsg.text)}</p>` : "";
+    let h = "";
+    if (pairResult) {
+      const r = pairResult;
+      h = `<p class="step"><b style="color:var(--good)">✓ Paired with ${esc(r.ip)}</b><br><small>Key ${esc(shortFp(r.fingerprint))}</small></p>` +
+        `<p class="step">${r.deploy.ok ? "Chip's files were sent to the new phone." : "The key is pinned, but sending Chip's files failed. Run ./deploy.sh on the laptop:"}</p>` +
+        (r.deploy.ok ? PHONE_FACE : `<pre>${esc((r.deploy.lines || []).join("\n"))}</pre>`) +
+        manualBox("If you close Chip and want to start over", "Download the manual: it shows how to start Chip again on this laptop and on the phone, without this dashboard.") +
+        `<div class="acts"><button class="chip go" id="wiz-done">Done</button></div>`;
+    } else if (!p.active) {
+      h = (p.expired ? `<p class="hint">The last pairing ran out of time.</p>` : "") + PHONE_PREP +
+        `<p class="step">Pairing opens a one-time download on this laptop for 10 minutes, for one phone only. Nothing is trusted until you type the code the phone shows.</p>` +
+        (CAPS && CAPS.os && CAPS.os !== "linux" ? `<p class="hint">Your computer may ask to allow Python on the network: allow it (private networks).</p>` : "") +
+        `<div class="acts"><button class="chip go" id="wiz-start">Start pairing</button></div>` + msg + PHONE_TROUBLE;
+    } else {
+      const fw = p.firewall && p.firewall.match(/^(.*?pairing only), (.*?)\s+\(after: (.*)\)$/);
+      h = `<p class="step">Expires in <span class="count" id="conn-count"></span></p>` + (p.serving ? PHONE_PREP : "");
+      if (p.serving) {
+        h += `<p class="step"><b>1.</b> In Termux on the new phone, paste this one line (it checks the script before running it):</p>` +
+          `<div class="cmdbox cmd" id="wiz-cmd">${esc(p.command)}</div><div class="acts"><button class="chip" id="wiz-copy">Copy command</button></div>`;
+        if (p.firewall) h += `<div class="warnbox"><b>Firewall.</b> The laptop's firewall blocks the phone from this port. Allow it for this pairing only` +
+          (CAPS && CAPS.os === "windows" ? ` (in a Command Prompt opened with <b>Run as administrator</b>; on a standard account, an administrator of this PC types it):` : `:`) +
+          (fw ? `<div class="cmdbox cmd" style="margin-top:6px">${esc(fw[2])}</div>Then remove it afterwards:<div class="cmdbox cmd" style="margin-top:6px">${esc(fw[3])}</div>` : `<div class="cmdbox cmd">${esc(p.firewall)}</div>`) + `</div>`;
+        h += `<p class="step">${p.script_by ? `${esc(p.script_by)} got the script and is fetching the files…` : "Waiting for the phone to run the command…"}</p>`;
+      } else if (p.fetched_by) {
+        const c = p.candidate;
+        h += `<p class="step">${c && c.ready ? `✓ ${esc(p.fetched_by)} finished setup and its ssh is up.` : `Setup is running on ${esc(p.fetched_by)} (installing packages, a few minutes)…`}</p>` +
+          `<p class="step"><b>2.</b> When it ends, the phone prints <b>PAIRING CODE</b> (4 groups of 4). Type it here. The laptop doesn't show the phone's key on purpose, so a look-alike device can't be approved by mistake.</p>` +
+          `<div class="line"><input type="text" id="wiz-code" class="code" maxlength="24" placeholder="xxxx xxxx xxxx xxxx" autocomplete="off" spellcheck="false" aria-label="Pairing code from the phone">` +
+          `<button class="chip go" id="wiz-confirm">Pin this phone</button></div>` +
+          (p.wrong_codes ? `<p class="hint" style="color:var(--bad)">${p.wrong_codes} of 5 wrong codes used. The fifth ends pairing.</p>` : "");
+      }
+      if (p.error) h += `<div class="warnbox">${esc(p.error)}</div>`;
+      h += msg + `<div class="acts"><button class="chip danger" id="wiz-cancel">Cancel pairing</button></div>` + PHONE_TROUBLE;
+    }
+    wiz.innerHTML = h;
+    if (keep && $("#wiz-code")) $("#wiz-code").value = keep;
+    updateCount();
+  }
+  function updateCount() {
+    const el = $("#conn-count");
+    if (!el || !pair || !pair.active) return;
+    const left = Math.max(0, Math.round(pair.expires_in - (Date.now() - pairAt) / 1000));
+    el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    if (left === 0 && Date.now() - pairAt > 1500) loadPair();
+  }
+  async function startPair(replace) {
+    wizMsg = null;
+    const { status, data } = await linkPost("/link/pair/start", replace ? { replace: true } : {});
+    if (status !== 200) wizMsg = { bad: true, text: data.message || WHY[data.error] || data.error || "couldn't start pairing" };
+    pairResult = null; wizSig = ""; await loadPair(); renderWiz();
+  }
+  $("#conn-wiz").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "wiz-start") {
+      if (linkInfo && linkInfo.pinned && linkInfo.tunnel) {
+        ask("A phone is connected right now. Starting doesn't disconnect it: the new phone replaces it only after you type its code. Start anyway?",
+          "Yes, pair another", () => startPair(true), false);
+      } else startPair(false);
+    } else if (b.id === "wiz-copy") {
+      try { await navigator.clipboard.writeText(pair.command); b.textContent = "Copied ✓"; }
+      catch (err) { const r = document.createRange(); r.selectNodeContents($("#wiz-cmd")); getSelection().removeAllRanges(); getSelection().addRange(r); b.textContent = "Selected: press Ctrl+C"; }
+      setTimeout(() => { if (b.isConnected) b.textContent = "Copy command"; }, 2500);
+    } else if (b.id === "wiz-cancel") {
+      await linkPost("/link/pair/cancel"); wizMsg = null; wizSig = ""; await loadPair(); renderWiz();
+    } else if (b.id === "wiz-done") {
+      pairResult = null; wizMsg = null; wizSig = ""; loadPhone(); loadPair();
+    } else if (b.id === "wiz-confirm") {
+      const code = $("#wiz-code").value.trim();
+      if (code.replace(/\s+/g, "").length < 16) { wizMsg = { bad: true, text: "Type all 16 characters the phone shows." }; wizSig = ""; return renderWiz(); }
+      await busy(b, "Pinning & sending files…", async () => {
+        const { status, data } = await linkPost("/link/pair/confirm", { code });
+        if (status === 200) { pairResult = data; wizMsg = null; }
+        else wizMsg = { bad: true, text: data.error === "code mismatch" ? `That code doesn't match the phone at ${pair.fetched_by}. ${data.tries_left} tries left.`
+          : data.error === "no candidate" ? "The phone isn't ready yet: setup is still running." : data.message || data.error };
+      });
+      wizSig = ""; await loadPair(); renderWiz();
+    }
+  });
+  $("#conn-rep").addEventListener("toggle", () => { if ($("#conn-rep").open) loadPair(); });
+  setInterval(updateCount, 1000);
+
+  // ---------------------------------------------------------------- updates (bridge updates.py)
+  let upd = null, updWaiting = "";
+  const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
+  async function loadUpdate() {
+    const r = await fetch("/update", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (updWaiting) {  // the bridge restarts after an update: reload once the new one answers
+      if (r && r.current === updWaiting) location.reload();
+      return;
+    }
+    if (r) { upd = r; renderUpdate(); }
+  }
+  function renderUpdate() {
+    const u = upd, v = u.available;
+    $("#upd-bar").hidden = !v;
+    $("#upd-bar-v").textContent = v;
+    $("#upd-head").textContent = u.busy === "checking" ? "Checking…" : v ? `Chip ${v} is available` : `Chip ${u.current || "?"} is up to date`;
+    $("#upd-sub").textContent = (v ? `You have ${u.current || "an older version"}. ` : "") +
+      (u.error ? u.error : u.on ? `Last checked ${when(u.checked)}` : "The daily check is off");
+    $("#upd-notes").hidden = !v || !u.notes;
+    $("#upd-notes").textContent = (u.name && u.name !== v ? u.name + "\n\n" : "") + (u.notes || "");
+    const warn = !v ? "" : u.mode === "zip"
+      ? "This Chip folder came from a ZIP download: Update now downloads the new version into the same folder. Your settings, skins and phone pairing stay. If it can't, download it yourself, unzip it over the old folder and run the installer again."
+      : u.dirty.length ? `Some files in the Chip folder have local changes, so updating would overwrite them: ${u.dirty.join(", ")}. Undo or commit them first.` : "";
+    $("#upd-warn").hidden = !warn; $("#upd-warn").textContent = warn;
+    $("#upd-go").hidden = !v;
+    $("#upd-go").disabled = !!u.dirty.length || !!u.busy;
+    $("#upd-dl").hidden = !v || u.mode !== "zip"; $("#upd-dl").href = u.zip || u.url;
+    $("#upd-page").hidden = !v; $("#upd-page").href = u.url;
+    $("#upd-check").disabled = !!u.busy;
+  }
+  $("#upd-check").addEventListener("click", async () => {
+    $("#upd-check").disabled = true; $("#upd-head").textContent = "Checking…";
+    const r = await fetch("/update/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then((x) => (x.ok ? x.json() : null)).catch(() => null);
+    if (!r) { toast("Couldn't reach the bridge", true); return loadUpdate(); }
+    upd = r; renderUpdate();
+    toast(r.error ? r.error : r.available ? `Chip ${r.available} is available` : "Chip is up to date", !!r.error);
+  });
+  $("#upd-go").addEventListener("click", async () => {
+    $("#upd-go").disabled = true; $("#upd-go").textContent = "Updating…";
+    const r = await fetch("/update/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
+      .then((x) => x.json()).catch(() => null);
+    $("#upd-go").textContent = "Update now";
+    if (!r || !r.ok) { toast(r ? r.message : "Couldn't reach the bridge", true); return loadUpdate(); }
+    updWaiting = r.version;
+    $("#upd-head").textContent = `Updated to ${r.version}. Restarting Chip…`;
+    $("#upd-sub").textContent = r.note || "This page reloads by itself. The phone gets the new files when it reconnects.";
+    $("#upd-go").hidden = true;
+    setTimeout(() => { if (updWaiting) toast("The bridge hasn't come back yet. If it doesn't, restart it (see Troubleshoot)", true); }, 45000);
+  });
+
+  loadSettings(); loadCaps(); loadPhone(); loadAttention(); loadAgents(); loadUpdate();
+  setInterval(() => { if (!updWaiting) loadUpdate(); }, 60000);
+  setInterval(() => { if (updWaiting) loadUpdate(); }, 1500);
+  setInterval(loadAttention, 4000);
+  setInterval(loadSettings, 4000);
+  setInterval(loadPhone, 2000);
+  setInterval(() => { if (S) renderSleep(); }, 30000);
+})();
+</script>
+</body>
+</html>
