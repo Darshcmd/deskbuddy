@@ -190,9 +190,10 @@
     const s = B.screen(), spot = ambient() || tucked() ? null : [$("#strip"), $("#c-panel"), $("#s-laptop .media"), null, null][s], r = spot && spot.getBoundingClientRect();
     const inside = s === 2 || (s === 1 && innerHeight > innerWidth);
     cat.classList.toggle("inside", inside);
+    label.hidden = s === 2;  // the music card's buttons are there
     const h = cat.offsetHeight, w = i.offsetWidth;
     cat.style.right = r && r.width ? `${Math.round(innerWidth - r.right + innerWidth * 0.02)}px` : `${innerWidth - w - 14}px`;
-    cat.style.top = r && r.width ? `${Math.round(inside ? r.top + 8 : r.top - h + 2)}px` : ambient() ? `${innerHeight - h - 12}px` : "2vmin";
+    cat.style.top = r && r.width ? `${Math.round(s === 2 ? r.bottom - h - 6 : inside ? r.top + 8 : r.top - h + 2)}px` : ambient() ? `${innerHeight - h - 12}px` : "2vmin";
   }
   function home() { if (walked) { walked = 0; cat.style.transition = "none"; cat.style.setProperty("--walk", "0vmin"); i.style.transform = "none"; } }
   function show() {

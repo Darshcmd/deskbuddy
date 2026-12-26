@@ -19,7 +19,7 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity {
     static final String PAGE = "http://127.0.0.1:8080/";
     static final String WAITING = "<body style='background:#000;color:#2ee6f2;font:28px monospace;display:flex;height:95vh;"
-        + "align-items:center;justify-content:center;text-align:center'>( -_-) zzz<br><br>looking for the Mac<br><br><small>Bluetooth, the same Wi-Fi, or the USB cable</small>";
+        + "align-items:center;justify-content:center;text-align:center'>( -_-) zzz<br><br>looking for your computer<br><br><small>Bluetooth, the same Wi-Fi, or the USB cable</small>";
     WebView web;
     Device device;
     boolean failed;
@@ -28,12 +28,24 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        overLock();
         startForegroundService(this);
         Link.start(this);
         WebView.setWebContentsDebuggingEnabled(true);  // reachable over the USB debugging cable only
         device = new Device(this);
         open();
     }
+
+    /** Stays in front of a lock screen that is only a swipe. With a PIN or pattern it stays behind it: the Deck controls the computer. */
+    void overLock() {
+        int flag = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED;
+        boolean secure = ((android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE)).isKeyguardSecure();
+        if (secure) getWindow().clearFlags(flag); else getWindow().addFlags(flag);
+    }
+
+    @Override protected void onStart() { super.onStart(); overLock(); }
+
+    @Override protected void onStop() { overLock(); super.onStop(); }  // the display went off: a PIN may be new
 
     static void startForegroundService(android.content.Context c) {
         Intent i = new Intent(c, KeepAlive.class);

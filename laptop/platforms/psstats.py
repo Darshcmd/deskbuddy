@@ -32,10 +32,9 @@ class Sampler:
 
     def __init__(self):
         self.ps = psutil_or_none()
-        self._net = None
+        self._net, self._cores = None, []
         if self.ps:
-            attempt(lambda: self.ps.cpu_percent(None))      # the first reading of each is meaningless
-            attempt(lambda: self.ps.cpu_percent(None, percpu=True))
+            attempt(lambda: self.ps.cpu_percent(None, percpu=True))  # the first reading is meaningless
 
     def net(self):
         counters = self.ps.net_io_counters(pernic=True)
@@ -69,8 +68,9 @@ class Sampler:
             out.update(ram=round(vm.percent), ram_used_gb=round((vm.total - vm.available) / 2**30, 1),
                        ram_total_gb=round(vm.total / 2**30, 1))
         cores = attempt(lambda: ps.cpu_percent(None, percpu=True), [])
-        cpu = attempt(lambda: ps.cpu_percent(None))
-        out.update(cpu=None if cpu is None else round(cpu), cores=[round(c) for c in cores])
+        if any(cores):  # all 0: macOS hasn't moved its counters since the last look, so that one still counts
+            self._cores = cores
+        out.update(cpu=round(sum(self._cores) / len(self._cores)) if self._cores else None, cores=[round(c) for c in self._cores])
         bat, charging, info = attempt(self.battery, (None, None, {}))
         out.update(battery=bat, charging=charging, bat=info)
         rx_tx = attempt(self.net)

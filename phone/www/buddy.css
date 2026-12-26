@@ -550,10 +550,13 @@ circle.fg { fill: none; stroke: var(--good); stroke-width: 7; stroke-linecap: ro
   .hr { width: 9.4vmin; }
   #app.pixel .hr .hl { font-size: 4vmin; }
   #app.chip:not(.scene):not(.playing) #scene { transform: translateY(-5vmin); }
+  /* a character with a body: hat clear of the buttons, feet clear of the bar (4 screen pixels a dot become 3) */
+  #app.chip[data-skin][data-face-size="100"]:not([data-skin=""]):not(.scene):not(.playing) #scene { transform: translateY(-1vmin) scale(.75); }
+  .media { padding-right: 15vmin; }  /* the pet sits there */
 }
 #app.native.night #dim { opacity: .6; }   /* the app leaves the tablet's own brightness alone, so night is dimmed here */
 @media (orientation: portrait) and (min-aspect-ratio: 10/17) {   /* the same tablet upright: a smaller timer ring leaves room for all its controls */
-  #s-focus:not(.live) { --ring: 56vmin; }
+  #s-focus:not(.live) { --ring: 51vmin; }
 }
 
 /* ---------- the panel in Chip's own look: black, notched boxes, square edges, stepped motion */
