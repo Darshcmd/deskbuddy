@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h3 align="center">Your old tablet has been sitting in a drawer, thinking about what it did.<br>Give it eight jobs.</h3>
+<h3 align="center">Your old phone or tablet has been sitting in a drawer, thinking about what it did.<br>Give it eight jobs.</h3>
 
 <p align="center"><img src="docs/img/doodles/01-eight-jobs.png" width="860" alt="An octopus sits on a tablet and holds a clock, the weather, a focus timer, music, a lamp, a second screen, a game controller and a padlock for the Mac"></p>
 
@@ -30,13 +30,13 @@ It types while Claude Code works on the Mac, waves when Claude needs you and che
 <p align="center"><img src="docs/img/doodles/04-big-button.png" width="720" alt="A frog belly-flops onto a giant mute button and the Mac goes silent"></p>
 <p align="center"><img src="docs/img/screens/deck.png" width="720" alt="The Deck: buttons for media keys, mute, apps, second screen and Mission Control beside Chip's face"></p>
 
-A wall of buttons: open apps, mute, skip songs, take a screenshot, lock the screen, change volume and brightness. Add, remove and reorder them on the tablet.
+A wall of buttons: open apps, mute, skip songs, take a screenshot, lock the screen, change volume and brightness. Add, remove and reorder them with a few taps.
 
 ### Becomes a second screen
 
 <p align="center"><img src="docs/img/doodles/02-second-screen.png" width="720" alt="A cat pushes an email window off the edge of the Mac and the tablet catches it"></p>
 
-Put three fingers on the tablet, or tap the corner icon, and it is a display for the Mac through [BetterCast](https://github.com/StephenLovino/BetterCast). Switch back to deskbuddy and the creature returns, slightly offended.
+Put three fingers on the screen, or tap the corner icon, and it is a display for the Mac through [BetterCast](https://github.com/StephenLovino/BetterCast). Switch back to deskbuddy and the creature returns, slightly offended.
 
 ### Does what it is told
 
@@ -58,13 +58,13 @@ Eight visualizer styles; tap to change. The character on duty bounces to the bas
 
 ### Warns you before the meeting does
 
-The tablet reads its own calendar and speaks up ten minutes and one minute before the next event. The **Day** page also holds sticky notes: write them on the tablet, say *"note, call the bank"*, or send one from the Mac's Buddy menu.
+It reads its own calendar and speaks up ten minutes and one minute before the next event. The **Day** page also holds sticky notes: write them on the screen, say *"note, call the bank"*, or send one from the Mac's Buddy menu.
 
 <p align="center"><img src="docs/img/screens/day.png" width="720" alt="The Day page: today's events above coloured sticky notes"></p>
 
 ### Changes the whole desk in one tap
 
-| Mode | On the Mac | On the tablet |
+| Mode | On the Mac | On deskbuddy |
 |---|---|---|
 | **Study** | pauses the music, stays awake | starts a focus timer, goes quiet |
 | **Movie** | dark mode, stays awake | dims to a clock, goes quiet |
@@ -145,11 +145,11 @@ Thirty characters, plus **Chip**, the original pair of glowing eyes, who is stil
 | **Bjorn**, viking | Raided the office fridge. | **Cog**, brass robot | Runs on tea. Clashes with Bao. |
 | **Salty**, pirate | Pays for all software. | **Rex**, dinosaur | Short arms, long emails. |
 
-Swipe up on the tablet to change who is on duty:
+Swipe up to change who is on duty:
 
 <p align="center"><img src="docs/img/screens/cast.png" width="720" alt="The character picker"></p>
 
-Everyone knows 96 moves, and you pick them. Movement glides at about 30 drawings a second, then drops to 12 when nothing is happening, so the tablet gets to rest. On the Mac, nothing is measured unless the tablet asks: the bridge sits still until then.
+Everyone knows 96 moves, and you pick them. Movement glides at about 30 drawings a second, then drops to 12 when nothing is happening, so the old battery gets to rest. On the Mac, nothing is measured unless the tablet asks: the bridge sits still until then.
 
 <p align="center"><img src="docs/img/moves.gif" width="560" alt="Chip hops, dances, wears sunglasses, sips tea, rides a rocket and moonwalks"></p>
 
@@ -157,7 +157,7 @@ Everyone knows 96 moves, and you pick them. Movement glides at about 30 drawings
 
 <p align="center"><img src="docs/img/doodles/05-one-sip.png" width="720" alt="A penguin crosses a tightrope from the Mac to the tablet carrying a bucket of weather"></p>
 
-The tablet needs no internet. The Mac fetches the weather once a day, about 4 KB, and passes it on by whichever road is open:
+deskbuddy needs no internet of its own. The Mac fetches the weather once a day, about 4 KB, and passes it on by whichever road is open:
 
 | Road | Face, Deck, voice | Second screen |
 |---|:---:|:---:|
@@ -165,11 +165,11 @@ The tablet needs no internet. The Mac fetches the weather once a day, about 4 KB
 | Same Wi-Fi (encrypted, paired once over the cable) | yes | yes |
 | Bluetooth (paired once) | yes | no, too slow |
 
-Pull the cable out and deskbuddy moves to Bluetooth by itself: 8 seconds in our test, up to about two minutes if the tablet has been away. A request then takes about 64 ms, and the link used under 0.3% of the Mac's processor, even with music playing.
+Pull the cable out and deskbuddy moves to Bluetooth by itself: 8 seconds in our test, up to about two minutes if it has been away. A request then takes about 64 ms, and the link used under 0.3% of the Mac's processor, even with music playing.
 
 Dictation, voice commands and the app tiles are built for all three. Dictation runs offline on the Mac, in English; for other languages pick a cloud engine in the dashboard, or install whisper with `python3 laptop/install.py --stt`.
 
-It is a real app on both sides, opens by itself after a restart, and follows the tablet's own brightness slider. It clears a lock screen that is only a swipe; behind a PIN or pattern it waits, because the Deck controls your Mac.
+It is a real app on both sides, opens by itself after a restart, and follows the device's own brightness slider. It clears a lock screen that is only a swipe; behind a PIN or pattern it waits, because the Deck controls your Mac.
 
 ## Install
 
@@ -182,18 +182,18 @@ It is a real app on both sides, opens by itself after a restart, and follows the
   &nbsp;
   <a href="https://github.com/Darshcmd/deskbuddy/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/Download_for-Mac-2ee6f6?style=for-the-badge&labelColor=0b1319" height="44" alt="Download for Mac"></a>
   &nbsp;
-  <a href="https://github.com/Darshcmd/deskbuddy/releases/latest/download/deskbuddy-tablet.apk"><img src="https://img.shields.io/badge/Download_for-Tablet-7ee6a8?style=for-the-badge&labelColor=0b1319" height="44" alt="Download the tablet app"></a>
+  <a href="https://github.com/Darshcmd/deskbuddy/releases/latest/download/deskbuddy-tablet.apk"><img src="https://img.shields.io/badge/Download_for-Phone_or_tablet-7ee6a8?style=for-the-badge&labelColor=0b1319" height="44" alt="Download the app for your phone or tablet"></a>
 </p>
 
-Get two files: the one for your computer and the one for the tablet. Save both on the computer. Windows and Mac use the same ZIP.
+Get two files: one for your computer, one for your spare Android phone or tablet. Save both on the computer. Windows and Mac use the same ZIP.
 
-### 2. Get the tablet ready
+### 2. Get your phone or tablet ready
 
-You need an Android 7+ tablet and a USB cable that carries data.
+Any spare one with Android 7 or newer will do, plus a USB cable that carries data. iPhones and iPads don't work.
 
-1. Open **Settings > About tablet > Software information** and tap **Build number** seven times. (On some tablets it is right under **About tablet**.)
+1. Open **Settings > About phone** (or **About tablet**) and tap **Build number** seven times. On a Samsung it is under **Software information**.
 2. Go back to **Settings > Developer options** and switch on **USB debugging**.
-3. Plug the tablet into the computer. When it asks to allow USB debugging, tap **Allow**.
+3. Plug it into the computer. When it asks to allow USB debugging, tap **Allow**.
 
 ### 3. Set up the computer
 
@@ -207,14 +207,14 @@ You need an Android 7+ tablet and a USB cable that carries data.
    winget install --id Google.PlatformTools --exact
    ```
 
-4. Open a **new** PowerShell window and put the app on the tablet:
+4. Open a **new** PowerShell window and install the app:
 
    ```powershell
    cd ~\Downloads
    adb install -r deskbuddy-tablet.apk
    ```
 
-5. Open deskbuddy on the tablet. Done.
+5. Open deskbuddy on your phone or tablet. Done.
 
 #### Mac (macOS 14.2 or newer)
 
@@ -229,7 +229,7 @@ You need an Android 7+ tablet and a USB cable that carries data.
    ```
 
    The dashboard opens in your browser, and the last command prints `.../Applications/deskbuddy.app`. Setup also opens the Accessibility settings: switch on Python there if you want deskbuddy to type what you say.
-3. Put the app on the tablet:
+3. Install the app:
 
    ```bash
    brew install --cask android-platform-tools
@@ -237,7 +237,7 @@ You need an Android 7+ tablet and a USB cable that carries data.
    adb install -r deskbuddy-tablet.apk
    ```
 
-4. Open deskbuddy on the tablet. Done.
+4. Open deskbuddy on your phone or tablet. Done.
 
 From now on deskbuddy starts by itself when you log in.
 
@@ -249,14 +249,14 @@ From now on deskbuddy starts by itself when you log in.
 | Setup stops with an error, or you want the newest version | Delete the old deskbuddy folder, download the ZIP again and repeat step 3. Your settings stay |
 | `adb` is not recognized, or not found | Open a new terminal window and try again |
 | `no devices/emulators found` | Use another cable or USB port, and check that USB debugging is on |
-| `unauthorized` | Unlock the tablet and tap **Allow** |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall the deskbuddy that is on the tablet, then install again |
+| `unauthorized` | Unlock its screen and tap **Allow** |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall the deskbuddy app that is already there, then install again |
 | "another program uses port 8765" | Close that program or restart the computer, then run setup again |
 
 </details>
 
 <details>
-<summary>Build the tablet app yourself</summary>
+<summary>Build the app yourself</summary>
 
 That takes a JDK and an Android SDK folder with `build-tools/34.0.0` and `platforms/android-28`. In the deskbuddy folder, in Terminal on a Mac or Git Bash on Windows:
 
@@ -271,13 +271,13 @@ Your build is signed with your own key, so uninstall the downloaded app first.
 
 ### 4. Extras
 
-- **No cable:** also pair the tablet with the computer in Bluetooth settings, and allow Bluetooth for deskbuddy if macOS asks. The tablet may then be listed as "not connected"; that is normal, deskbuddy opens its own connection once the cable is out.
+- **No cable:** also pair it with the computer in Bluetooth settings, and allow Bluetooth for deskbuddy if macOS asks. It may then be listed as "not connected"; that is normal, deskbuddy opens its own connection once the cable is out.
 - **Second screen on a Mac:** install [BetterCast](https://github.com/StephenLovino/BetterCast) on both.
-- **Second screen on Windows:** install the [spacedesk](https://www.spacedesk.net/download/) driver on the PC and its app on the tablet. Then, once, in the app: **Settings > Automatic Connect**, `127.0.0.1`. It is free for private use and goes over the USB cable.
+- **Second screen on Windows:** install the [spacedesk](https://www.spacedesk.net/download/) driver on the PC and its app from the Play Store. Then, once, in the app: **Settings > Automatic Connect**, `127.0.0.1`. It is free for private use and goes over the USB cable.
 
 The characters are skin files in [`characters/`](characters). Add one from the dashboard's **Skins** page. They are drawn by [`design/make_characters.py`](design/make_characters.py).
 
-**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). Both run without a cable over Bluetooth: the face, music card, visualizer, Deck page and games were checked that way. Voice has only been checked with a recording, not yet with the tablet's own microphone or for certain over Bluetooth. On Linux, or with a phone, follow the [original Chip guide](docs/CHIP.md).
+**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). Both run without a cable over Bluetooth: the face, music card, visualizer, Deck page and games were checked that way. Voice has only been checked with a recording, not yet with the tablet's own microphone or for certain over Bluetooth. On a phone, every page has been checked at phone size, upright and sideways, but not yet on a real one. On Linux, follow the [original Chip guide](docs/CHIP.md).
 
 ### On Windows
 
@@ -288,8 +288,8 @@ Setup is [above](#install). What works, and how we know:
 | Face, dashboard, dictation, media keys, Claude pet's hooks | Tests on real Windows machines (x64 and ARM64) |
 | Deck: apps and icons, open windows, screenshot, dark mode, keep awake | Tests on the same machines |
 | Volume, mute, visualizer | Tests with a virtual sound card (x64) |
-| Building the tablet app | Built and checked on x64 |
-| Tablet on the cable, Wi-Fi or Bluetooth, second screen, brightness | **Written, not tried yet:** they need a real tablet and PC |
+| Building the app | Built and checked on x64 |
+| Phone or tablet on the cable, Wi-Fi or Bluetooth, second screen, brightness | **Written, not tried yet:** they need the real thing next to a PC |
 
 Not on Windows: other apps' notifications, temperatures and Apple Shortcuts.
 
