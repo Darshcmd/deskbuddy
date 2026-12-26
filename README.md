@@ -44,7 +44,7 @@ Put three fingers on the screen, or tap the corner icon, and it is a display for
 
 <p align="center"><img src="docs/img/doodles/03-voice.png" width="720" alt="A panda in bed says: hey buddy, lock the Mac. The tablet listens and the Mac locks"></p>
 
-> *"Open calculator."* · *"Mute."* · *"Set brightness to 40."* · *"Set a timer for 5 minutes."* · *"Add buy milk to my list."* · *"Be grumpy."* · *"Tell me a joke."*
+> *"Open calculator."* · *"Open my resume PDF."* · *"Open the downloads folder."* · *"Mute."* · *"Set brightness to 40."* · *"Set a timer for 5 minutes."* · *"Add buy milk to my list."* · *"Be grumpy."* · *"Tell me a joke."*
 
 Speech is understood on the Mac, offline. The jokes are also offline, which explains them.
 

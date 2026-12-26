@@ -12,6 +12,7 @@ import threading
 import time
 from urllib.parse import quote_plus
 
+import files
 from platforms import proc
 
 APP = os.path.expanduser("~/Applications/deskbuddy.app")
@@ -265,6 +266,8 @@ class MacTools:
 
     def ask(self, text):
         """{reply} after doing it, or {} when it is not something this Mac can do."""
+        if (r := files.ask(files.tidy(text), self.apps(), lambda what: self.match(what, self.apps()))) is not None:
+            return r  # "open my resume pdf", "open the downloads folder"
         s = re.sub(r"[^\w\s.%/:-]", "", text.lower()).strip().rstrip(".")
         s = re.sub(r"^(please|can you|could you|would you)\s+|\s+(please|for me)$", "", s)
         if m := re.fullmatch(r"(?:open|launch|start|switch to|go to|show(?: me)?) (?:the )?(.+?)(?: app)?", s):
