@@ -307,7 +307,18 @@
 
   // ---------------------------------------------------------------- bubble + particles
   let bubbleTimer = 0, typeTimer = 0;
+  // Every text here says Mac; for a Windows PC (/stats os) they say PC. Kept for when it is away.
+  let pc = store.get("pc", false);
+  const words = (t) => (pc ? String(t).replace(/\b(the|my) Mac\b/gi, "$1 PC") : t);
+  function computer(os) {
+    if (os) { pc = os === "windows"; store.set("pc", pc); }
+    // BetterCast can't be started from here on Windows (laptop/usb.py)
+    for (const s of ["#cast", '[data-toggle="cast"]']) $(s).style.display = pc ? "none" : "";
+    if (pc) $("#viz-wait").innerHTML = "<span>♪ Play something on the PC</span>";
+  }
+  computer();
   function say(text, ms = 4000, speak = false) {
+    text = words(text);
     const b = $("#bubble");
     clearTimeout(bubbleTimer); clearInterval(typeTimer); face.classList.remove("talk");
     b.textContent = ""; b.classList.add("show"); b.classList.remove("long");
@@ -324,7 +335,7 @@
   function bubbleNow(text, ms = 0, wrap = false) {
     const b = $("#bubble");
     clearTimeout(bubbleTimer); clearInterval(typeTimer); face.classList.remove("talk");
-    b.textContent = text; b.classList.add("show"); b.classList.toggle("long", wrap);
+    b.textContent = words(text); b.classList.add("show"); b.classList.toggle("long", wrap);
     if (ms) bubbleTimer = setTimeout(() => b.classList.remove("show", "long"), ms);
   }
   function particles(chars, n = 5, color = "", gap = 160) {
@@ -715,6 +726,7 @@
   function onLaptop(d, wasOnline) {
     const prev = state.laptop, t = now(), alerts = prefs.laptopAlerts;
     state.laptop = d;
+    if (d.os && (d.os === "windows") !== pc) computer(d.os);
     if (JSON.stringify(d.caps || null) !== JSON.stringify((prev && prev.caps) || null)) applyPrefs({});  // show/hide what the laptop can do
     if (Object.keys(pendingPrefs).length) pushPrefs();
     else if (d.settingsRev != null && d.settingsRev !== prefsRev) syncPrefs();
@@ -1818,7 +1830,7 @@
   if (onPhone && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
   if (!state.night && prefs.greetings) setTimeout(() => { express("surprised", 700); setTimeout(() => { anim("hop", 500); express("joy", 1500); say(`Hi! I'm ${buddyName()} 👋`, 2500); }, 700); }, 900);
   // what extras.js (the Play panel) works with
-  window.Buddy = { C, state, prefs, store, native, sfx, chirp, audio, say, bubbleNow, express, particles, anim, pick, getJSON, laptop, go, setPrefs, setEmotion, wakeFor, castStart, visualizer: () => go(VIZ),
+  window.Buddy = { C, state, prefs, store, native, sfx, chirp, audio, say, words, pc: () => pc, bubbleNow, express, particles, anim, pick, getJSON, laptop, go, setPrefs, setEmotion, wakeFor, castStart, visualizer: () => go(VIZ),
     phone, brightnessNow, emotion: () => emotion, weatherNow, wx, moods: MOODS, screen: () => screenIdx, night: () => state.night,
     timer: { running: () => focus.running, focus: () => { if (!focus.running) { timerSet("focus"); timerToggle(true); } }, pause: () => { if (focus.running && isPomo()) timerToggle(true); } } };
   document.dispatchEvent(new Event("buddy:ready"));

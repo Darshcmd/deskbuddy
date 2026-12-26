@@ -66,7 +66,7 @@
     }],
     moods: ["Moods", () => `<p>He keeps this face until you pick Automatic.</p>` + grid(Object.keys(EMOTIONS).map((k) => btn(`data-mood="${k}"`, `<i>${EMOTIONS[k][0]}</i>${EMOTIONS[k][1]}`, B.emotion() === k)).join(""), "tiles3")],
     wear: ["Wear", () => { const w = store.get("wear", ""); return grid(Object.keys(WEAR).map((k) => btn(`data-wear="${k}"`, (k ? `<canvas width="96" height="60" data-prop="${k}"></canvas>` : "") + WEAR[k], w === k)).join(""), "tiles3"); }],
-    pets: ["Pets", () => window.Pet.page()],
+    pets: ["Pets", () => B.words(window.Pet.page())],
     games: ["Games", () => gamePage()],
     day: ["Day", () => window.Desk.dayPage()],
     tools: ["Tools", () => toolPage()],
@@ -115,14 +115,14 @@
     return btn(attrs, pic + esc(t.do ? (lib && lib.actions && lib.actions[t.do]) || t.do : t.app || t.label || t.shortcut || t.url.replace(/^https?:..(www.)?/, "")), on);
   };
   function deckPage() {
-    if (!deck) return window.Desk.modeRow() + "<p>Looking for the Mac…</p>";
+    if (!deck) return window.Desk.modeRow() + B.words("<p>Looking for the Mac…</p>");
     if (adding) {
       const L = lib || { actions: {}, apps: [], shortcuts: [] }, list = { do: Object.keys(L.actions).map((k) => ({ do: k })), app: L.apps.map((a) => ({ app: a })), shortcut: L.shortcuts.map((a) => ({ shortcut: a })) }[adding] || [];
-      return grid(["do", "app", "shortcut", "url"].map((k) => btn(`data-add="${k}"`, { do: "Actions", app: "Apps", shortcut: "Shortcuts", url: "Website" }[k], adding === k)).join("")) + grid(btn('data-do="deckEdit"', "✓ Done"), "wide") +
+      return grid(["do", "app", "shortcut", "url"].filter((k) => k !== "shortcut" || !B.pc()).map((k) => btn(`data-add="${k}"`, { do: "Actions", app: "Apps", shortcut: "Shortcuts", url: "Website" }[k], adding === k)).join("")) + grid(btn('data-do="deckEdit"', "✓ Done"), "wide") +
         (adding === "url" ? '<form data-form="url"><input name="t" placeholder="example.com" autocomplete="off" inputmode="url"><button>Add</button></form>' : grid(list.map((t) => tile(t, `data-new='${esc(JSON.stringify(t)).replace(/'/g, "&#39;")}'`)).join(""), "deck"));
     }
     const st = deck.state || {}, slide = (k, pic) => (st[k] == null ? "" : `<label class="slide">${pic}<input type="range" min="0" max="100" value="${st[k]}" data-level="${k}"></label>`);
-    return (deck.offline ? "<p>The Mac isn't answering.</p>" : "") + (edit ? "" : window.Desk.modeRow()) + grid(deck.tiles.map((t, i) => tile(t, `data-tile="${i}"`)).join("") + (edit ? btn('data-add="do"', "<i>➕</i>Add") : ""), "deck" + (edit ? " editing" : "")) +
+    return (deck.offline ? B.words("<p>The Mac isn't answering.</p>") : "") + (edit ? "" : window.Desk.modeRow()) + grid(deck.tiles.map((t, i) => tile(t, `data-tile="${i}"`)).join("") + (edit ? btn('data-add="do"', "<i>➕</i>Add") : ""), "deck" + (edit ? " editing" : "")) +
       (edit ? "<p>Tap a button to remove it.</p>" : slide("volume", "🔊") + slide("brightness", "🔆")) + grid((edit ? "" : btn('data-do="talk"', "🎙️ Speak")) + btn('data-do="deckEdit"', edit ? "✓ Done" : "✏️ Edit"), "wide");
   }
   async function deckRun(t) {
@@ -305,7 +305,7 @@
   function toolPage() {
     if (breath) return `<div class="breath"><div class="orb" id="orb"></div><h2 id="breath-t">Get ready</h2></div>` + grid(btn('data-do="breatheStop"', "Stop"), "wide");
     const d = Array.from({ length: 10 }, (_, i) => new Date(Date.now() - (9 - i) * 864e5));
-    return grid(btn('data-do="cast"', "🖥️ Second screen") + btn('data-do="viz"', "🎵 Visualizer") + btn('data-do="ambient"', "🕰️ Big clock") + btn('data-do="saver"', `💤 Screensaver<small>${window.Desk.saver() ? `after ${window.Desk.saver()} min` : "off"}</small>`, window.Desk.saver() > 0) + btn('data-do="breathe"', "🌬️ Breathe") + btn('data-do="talk"', "🎙️ Speak") + btn('data-do="wake"', `👂 "Hey buddy"<small>${always ? "always listening" : "off"}</small>`, always) + (B.native && B.native.hasTorch() ? btn('data-do="torch"', "🔦 Torch", B.state.flashlight) : "")) +
+    return grid((B.pc() ? "" : btn('data-do="cast"', "🖥️ Second screen")) + btn('data-do="viz"', "🎵 Visualizer") + btn('data-do="ambient"', "🕰️ Big clock") + btn('data-do="saver"', `💤 Screensaver<small>${window.Desk.saver() ? `after ${window.Desk.saver()} min` : "off"}</small>`, window.Desk.saver() > 0) + btn('data-do="breathe"', "🌬️ Breathe") + btn('data-do="talk"', "🎙️ Speak") + btn('data-do="wake"', `👂 "Hey buddy"<small>${always ? "always listening" : "off"}</small>`, always) + (B.native && B.native.hasTorch() ? btn('data-do="torch"', "🔦 Torch", B.state.flashlight) : "")) +
       h3("Lamp") + grid([["#ffffff", "White"], ["#ffc27a", "Warm"], ["#ff3b30", "Red"], ["#5ab4ff", "Blue"], ["party", "Party"]].map((c) => btn(`data-lamp="${c[0]}"`, c[1])).join("")) +
       h3("To-do") + `<form data-form="todo"><input name="t" placeholder="Add something" maxlength="80" autocomplete="off"><button>Add</button></form>` +
       todo.map((t, i) => `<div class="todo${t.done ? " done" : ""}"><button data-todo="${i}">${t.done ? "☑" : "☐"} ${esc(t.t)}</button><button data-del="${i}" aria-label="Delete">✕</button></div>`).join("") +
