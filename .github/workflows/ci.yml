@@ -64,6 +64,10 @@ jobs:
           python -I -X utf8 laptop/tests/test_windows_av.py || code=$?
           if [ "$code" = 77 ]; then echo "::warning::no sound output on this runner: volume and visualizer sound were not tested"; exit 0; fi
           exit $code
+      - name: Windows - the Deck, cable link and page server
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: bash
+        run: python -I -X utf8 laptop/tests/test_windows_deck.py
       # S5: the Windows installer, the bridge it starts, typing into a real window, then the uninstall
       - name: Windows - install.py --ci
         if: runner.os == 'Windows'
