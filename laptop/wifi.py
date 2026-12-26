@@ -243,11 +243,20 @@ class WifiLink:
             try:
                 if not self.has_cert():
                     self.make_cert()
-                with open(self.cert_file) as f:
-                    self.cert = base64.b64encode(hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).digest()).decode()
+                try:
+                    self.cert = self.read_cert()
+                except (ValueError, ssl.SSLError):  # damaged: a new one, which the tablet gets on its next visit over the cable
+                    print("wifi: the certificate was damaged, making a new one", flush=True)
+                    self.make_cert()
+                    self.cert = self.read_cert()
             except Exception as e:  # whatever it is, only the Wi-Fi road is missing: the bridge has to start
                 self.failed_at = time.monotonic()
                 print("wifi: no certificate:", type(e).__name__, e, flush=True)
+
+    def read_cert(self):
+        ssl.create_default_context(ssl.Purpose.CLIENT_AUTH).load_cert_chain(self.cert_file, self.key_file)  # both are whole and belong together
+        with open(self.cert_file, encoding="ascii") as f:
+            return base64.b64encode(hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).digest()).decode()
 
     def make_cert(self):
         if IS_WIN:

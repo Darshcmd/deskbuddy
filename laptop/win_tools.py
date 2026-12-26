@@ -527,6 +527,10 @@ class WinTools(MacTools):
         return out
 
     def running(self):
+        if not self.found_at:  # the first look through the Start menu can take half a minute: the Deck doesn't wait for it
+            if not self.finding.locked():
+                threading.Thread(target=self.apps, daemon=True).start()
+            return []
         return sorted({name for _, name in self.open_windows()}, key=str.lower)
 
     def quit(self, name):

@@ -13,8 +13,8 @@
   <a href="#what-it-does">What it does</a> ·
   <a href="#meet-the-staff">Meet the staff</a> ·
   <a href="#one-sip-of-internet">No internet needed</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#on-windows">Windows</a>
+  <a href="#install">Download for Windows and Mac</a> ·
+  <a href="#on-windows">Windows notes</a>
 </p>
 
 ## A pet that watches Claude
@@ -175,18 +175,58 @@ It is a real app on both sides, opens by itself after a restart, and follows the
 
 <p align="center"><img src="docs/img/doodles/06-drawer.png" width="640" alt="A cat fishes an old tablet out of a drawer of forgotten gadgets"></p>
 
-You need a Mac with Python 3.12+, Node.js 18+, Xcode's command line tools, a JDK and `adb`, plus an Android 7+ tablet with USB debugging on. Building the tablet app also needs an Android SDK folder with `build-tools/34.0.0` and `platforms/android-28`.
+### 1. Download
+
+<p align="center">
+  <a href="https://github.com/Darshcmd/deskbuddy/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/Download_for-Windows-2ee6f6?style=for-the-badge&labelColor=0b1319" height="44" alt="Download for Windows"></a>
+  &nbsp;
+  <a href="https://github.com/Darshcmd/deskbuddy/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/Download_for-Mac-2ee6f6?style=for-the-badge&labelColor=0b1319" height="44" alt="Download for Mac"></a>
+</p>
+
+Both buttons give you the same ZIP, always the newest version. Extract it and move the `deskbuddy-main` folder somewhere it can stay: deskbuddy runs from there.
+
+### 2. Set up the computer
+
+| | Windows 10 or 11 | Mac |
+|---|---|---|
+| **First** | Nothing: setup gets Python and Node.js if they are missing | [Python 3.12+](https://www.python.org/downloads/macos/), [Node.js 18+](https://nodejs.org/en/download), and Apple's tools: `xcode-select --install` |
+| **Then** | Double-click `Install Chip.cmd` in the folder | Run the commands below in Terminal |
+| **Done when** | The dashboard opens in your browser | The dashboard opens in your browser |
+
+On the Mac, with the folder still in Downloads (change the first line if you moved it):
 
 ```bash
-git clone https://github.com/Darshcmd/deskbuddy.git
-cd deskbuddy
+cd ~/Downloads/deskbuddy-main
 python3 laptop/install.py
 sh mac/build.sh
+```
+
+Either way it starts by itself at every login. Windows may warn about a file from the internet: choose **More info > Run anyway** if you trust it. The code is all here to read.
+
+**To update, or if setup stops with an error:** download again, replace the folder and run the same step. Your settings stay.
+
+### 3. Put the app on the tablet
+
+You need an Android 7+ tablet with USB debugging on, and Google's `adb`:
+
+| Windows | Mac |
+|---|---|
+| `winget install --id Google.PlatformTools --exact` | `brew install --cask android-platform-tools` |
+
+There is no ready-made tablet app to download yet, so you build it once. That takes a JDK and an Android SDK folder with `build-tools/34.0.0` and `platforms/android-28`. In the deskbuddy folder, in Terminal on a Mac or Git Bash on Windows:
+
+```bash
 ANDROID_SDK=/path/to/android-sdk sh android/build.sh
 adb install -r android/deskbuddy.apk
 ```
 
-Plug the tablet in once and open deskbuddy on it: that pairs the two. For life without a cable, also pair the tablet with the Mac in Bluetooth settings and allow Bluetooth for deskbuddy if macOS asks. The tablet may then be listed as "not connected"; that is normal, deskbuddy opens its own connection once the cable is out. For the second screen, install BetterCast on both.
+Plug the tablet in once and open deskbuddy on it: that pairs the two.
+
+### 4. Extras
+
+- **No cable:** also pair the tablet with the computer in Bluetooth settings, and allow Bluetooth for deskbuddy if macOS asks. The tablet may then be listed as "not connected"; that is normal, deskbuddy opens its own connection once the cable is out.
+- **Second screen on a Mac:** install [BetterCast](https://github.com/StephenLovino/BetterCast) on both.
+- **Second screen on Windows:** install the [spacedesk](https://www.spacedesk.net/download/) driver on the PC and its app on the tablet. Then, once, in the app: **Settings > Automatic Connect**, `127.0.0.1`. It is free for private use and goes over the USB cable.
 
 The characters are skin files in [`characters/`](characters). Add one from the dashboard's **Skins** page. They are drawn by [`design/make_characters.py`](design/make_characters.py).
 
@@ -194,23 +234,7 @@ The characters are skin files in [`characters/`](characters). Add one from the d
 
 ### On Windows
 
-You need Windows 10 or 11, Python 3.12+ and Node.js 18+, plus a JDK, Git Bash and an Android SDK folder to build the tablet app.
-
-1. Get the code and double-click `Install Chip.cmd`. It starts by itself at every login. To update, or if setup stops with an error, [download the newest ZIP](https://github.com/Darshcmd/deskbuddy/archive/refs/heads/main.zip), extract it and double-click that file there; your settings stay.
-2. Get Google's `adb` for the cable:
-
-   ```bash
-   winget install --id Google.PlatformTools --exact
-   ```
-
-3. Build and install the tablet app, in Git Bash:
-
-   ```bash
-   ANDROID_SDK=/path/to/android-sdk sh android/build.sh
-   adb install -r android/deskbuddy.apk
-   ```
-
-4. For the second screen, install the [spacedesk](https://www.spacedesk.net/download/) driver on the PC and its app on the tablet. Then, once, in the app: **Settings > Automatic Connect**, `127.0.0.1`. It is free for private use and goes over the USB cable. The Mac keeps using BetterCast.
+Setup is [above](#install). What works, and how we know:
 
 | On Windows | How it was checked |
 |---|---|
