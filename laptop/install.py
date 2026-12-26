@@ -20,6 +20,7 @@ import glob
 import http.client
 import os
 import re
+import shlex
 import shutil
 import socket
 import sys
@@ -522,6 +523,10 @@ def unload_launch_agent():
 
 def install_macos(args):
     say("Chip: setting up on macOS" + (" (repair)" if args.repair else ""))
+    here, home = os.path.realpath(REPO), os.path.realpath(os.path.expanduser("~"))
+    if any(here.startswith(os.path.join(home, d) + os.sep) for d in ("Downloads", "Desktop", "Documents")):
+        fail("macOS keeps background programs out of Downloads, Desktop and Documents, so Chip can't run from this folder.\n"
+             f"  Move it to your home folder and run this again:\n  mv {shlex.quote(here)} ~/deskbuddy && cd ~/deskbuddy && python3 laptop/install.py")
     python, _ = find_python()
     if not python:
         fail("no Python 3.12 or newer found (the python3 that comes with Xcode is too old).\n"
