@@ -665,3 +665,4 @@ circle.fg { fill: none; stroke: var(--good); stroke-width: 7; stroke-linecap: ro
 #app.night #pet { opacity: .35; }
 #app.ambient #pet { align-items: flex-start; }
 #pet.inside i { width: 15vmin; height: 13vmin; }
+#play [data-pet] canvas { display: block; width: 15vmin; height: 13vmin; margin: 0 auto .6vmin; image-rendering: pixelated; pointer-events: none; }

@@ -16,11 +16,11 @@
   <a href="#install">Install</a>
 </p>
 
-## A kitten that watches Claude
+## A pet that watches Claude
 
-<p align="center"><img src="docs/img/screens/pet.png" width="720" alt="The orange kitten in its poses: sitting, asleep, playing with yarn, dancing, typing on a laptop, waving and cheering"></p>
+<p align="center"><img src="docs/img/screens/pet.png" width="720" alt="Ten pixel pets: a kitten, a black cat, a Shiba, a bunny, a panda, a fox, a penguin, a chick, a frog and an axolotl, each sitting, typing and cheering"></p>
 
-It types while Claude Code works on the Mac, waves when Claude needs you and cheers when it is done. Turn that on in the Mac's dashboard, under **AI agents**. The rest of the time it naps, strolls, chases butterflies and dances to your music. Tap it and it purrs. It never needs feeding, and between its little acts nothing moves, so it costs next to nothing.
+It types while Claude Code works on the Mac, waves when Claude needs you and cheers when it is done. Turn that on in the Mac's dashboard, under **AI agents**. The rest of the time it naps, strolls, chases butterflies and dances to your music. Tap it for a trick. Pick one of ten under **Play > Pets**. It never needs feeding, and between its little acts nothing moves, so it costs next to nothing.
 
 ## What it does
 

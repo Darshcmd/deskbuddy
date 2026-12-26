@@ -111,6 +111,10 @@ if (pack.eyes) {
   for (const [slot, [w, h]] of Object.entries(pack.skinSlots || {})) if (w > 128 || h > 96) err(`skinSlots.${slot}: ${w}x${h} exceeds 128x96`);
 }
 
+// the Mac's dashboard has its script inline, so a slip there leaves a blank window: at least it must parse
+const page = fs.readFileSync(path.join(__dirname, "dashboard.html"), "utf8");
+for (const m of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) try { new (require("vm").Script)(m[1]); } catch (e) { err(`dashboard.html: ${e.message}`); }
+
 console.log(`${Object.keys(pack.sprites).length} sprites, ${frames} frames, ${used.size} tokens used / ${tokens.length} defined` +
   (pack.eyes ? `, ${Object.keys(pack.eyes.styles).length} eye styles, ${placements} pupil placements` : ""));
 if (errs.length) { console.log(errs.slice(0, 30).join("\n") + (errs.length > 30 ? `\n... ${errs.length - 30} more` : "")); process.exit(1); }

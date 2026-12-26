@@ -66,6 +66,7 @@
     }],
     moods: ["Moods", () => `<p>He keeps this face until you pick Automatic.</p>` + grid(Object.keys(EMOTIONS).map((k) => btn(`data-mood="${k}"`, `<i>${EMOTIONS[k][0]}</i>${EMOTIONS[k][1]}`, B.emotion() === k)).join(""), "tiles3")],
     wear: ["Wear", () => { const w = store.get("wear", ""); return grid(Object.keys(WEAR).map((k) => btn(`data-wear="${k}"`, (k ? `<canvas width="96" height="60" data-prop="${k}"></canvas>` : "") + WEAR[k], w === k)).join(""), "tiles3"); }],
+    pets: ["Pets", () => window.Pet.page()],
     games: ["Games", () => gamePage()],
     day: ["Day", () => window.Desk.dayPage()],
     tools: ["Tools", () => toolPage()],
@@ -78,6 +79,7 @@
     tabs.innerHTML = Object.keys(PAGES).map((k) => btn(`data-page="${k}"`, PAGES[k][0], k === page)).join("") + btn('data-page="close" aria-label="Close"', "✕");
     body.innerHTML = PAGES[page][1]();
     body.scrollTop = keep ? y : 0;
+    if (page === "pets") window.Pet.drawPage(body);
     body.querySelectorAll("[data-prop]").forEach((cv) => {
       const sp = window.Chip && window.Chip.pack.sprites.prop, g = cv.getContext("2d");
       if (!sp) return;
@@ -368,6 +370,7 @@
       torch: () => { B.state.flashlight = !B.state.flashlight; B.native.torch(B.state.flashlight); draw(true); },
     }[D.do];
     if (DO) DO();
+    if (D.pet !== undefined) { window.Pet.choose(D.pet); draw(true); }
   });
   body.addEventListener("submit", (e) => {
     e.preventDefault();
