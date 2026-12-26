@@ -2,13 +2,16 @@
 - UsbLink keeps `adb reverse` open. The tablet app (android/) listens on 127.0.0.1:8765 (the bridge) and 127.0.0.1:8080 (the
   face page, which PageServer serves from phone/www) and passes both on to 18765 and 18080, the cable's ends.
 - SecondScreen makes the tablet an extra display of this Mac with BetterCast. BetterCast has no command line, but it takes
-  "stream to me" requests on a local port (its receivers use it) and trusts the ones from this Mac itself."""
+  "stream to me" requests on a local port (its receivers use it) and trusts the ones from this Mac itself. Not on Windows:
+  BetterCast's releases for it (1.1.0, 1.1.1-beta) can send a screen, but only when started by hand on the PC."""
+import glob
 import json
 import os
 import re
 import shutil
 import socket
 import struct
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler
@@ -38,6 +41,11 @@ APPS = {"browser": "-a android.intent.action.MAIN -c android.intent.category.APP
 
 
 def adb_path():
+    if os.name == "nt":  # PATH, Android Studio's, `winget install Google.PlatformTools` (a running bridge doesn't see the new PATH)
+        local = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+        places = [os.path.join(local, "Android", "Sdk", "platform-tools", "adb.exe"), os.path.join(local, "Microsoft", "WinGet", "Links", "adb.exe")]
+        places += glob.glob(os.path.join(glob.escape(local), "Microsoft", "WinGet", "Packages", "Google.PlatformTools_*", "platform-tools", "adb.exe"))
+        return shutil.which("adb") or next((p for p in places if os.path.isfile(p)), None)
     return shutil.which("adb") or shutil.which("adb", path="/opt/homebrew/bin:/usr/local/bin")
 
 
@@ -263,7 +271,8 @@ class SecondScreen:
     ERRORS = {"slow": "Bluetooth is too slow for a second screen. Use the cable or Wi-Fi",
               "no_cable": "I can't reach the Mac. Same Wi-Fi, or the USB cable", "no_receiver": "BetterCast isn't installed on this tablet",
               "no_sender": "BetterCast didn't open on the Mac", "no_link": "BetterCast didn't connect. Check it on the Mac",
-              "forward": "The connection failed. Try again", "busy": "Already on it"}
+              "forward": "The connection failed. Try again", "busy": "Already on it",
+              "windows": "I can't start the second screen on a PC. Open BetterCast for Windows there and pick this tablet"}
 
     def __init__(self, *links):  # the first one that has the tablet is used
         self.links, self.link = links, links[0]
@@ -335,6 +344,8 @@ class SecondScreen:
             return None
 
     def start(self, resuming=False):
+        if sys.platform == "win32":
+            return "windows"
         if not self.lock.acquire(blocking=False):
             return "busy"
         try:
@@ -393,6 +404,8 @@ class SecondScreen:
 
     def stop(self):
         """BetterCast takes the extra display away as soon as the stream closes."""
+        if sys.platform == "win32":
+            return None  # whatever runs was started by hand
         with self.lock:
             self.active = False
             self.drop_relay()
@@ -442,7 +455,10 @@ def page_server(usb, wifi):
             if path == "/version.txt":  # any edit in phone/www makes the tablet reload itself
                 newest = max(os.stat(os.path.join(d, f)).st_mtime_ns for d, _, fs in os.walk(WWW) for f in fs)
                 return self.send(str(newest).encode(), TYPES[".txt"])
-            file = os.path.realpath(os.path.join(WWW, unquote(path).lstrip("/") or "index.html"))
+            name = unquote(path).lstrip("/") or "index.html"
+            if "\\" in name or ":" in name:  # Windows: \\server\share would be looked up on the network
+                return self.send({"error": "not found"}, code=404)
+            file = os.path.realpath(os.path.join(WWW, name))
             kind = TYPES.get(os.path.splitext(file)[1])
             if not kind or not file.startswith(WWW + os.sep) or not os.path.isfile(file):
                 return self.send({"error": "not found"}, code=404)
@@ -462,8 +478,12 @@ def page_server(usb, wifi):
             pass
 
     class PageServer(link.QuickServer):
-        allow_reuse_address = True
+        allow_reuse_address = False  # platforms.prepare_listener sets the right option
         daemon_threads = True
+
+        def server_bind(self):
+            platforms.prepare_listener(self.socket)
+            super().server_bind()
 
     try:
         PageServer(("127.0.0.1", MAC_PAGE), Page).serve_forever()

@@ -384,6 +384,10 @@ def install_windows(args):
         repair_finish(was)
     say(f"\nChip is running. Dashboard: {DASHBOARD}")
     say("It starts by itself at login. To remove it: py -3 laptop\\install.py --uninstall")
+    import usb
+    if not usb.adb_path():
+        say("For a tablet on a USB cable, get Google's adb (Chip finds it within a minute):\n"
+            "  winget install --id Google.PlatformTools --exact")
     if not args.ci:
         import webbrowser
         webbrowser.open(DASHBOARD + "#connections")  # first job: pair the phone

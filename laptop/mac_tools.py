@@ -34,6 +34,9 @@ def jxa(script, *args):
 
 
 class MacTools:
+    """Also the base of WinTools (win_tools.py), which replaces what talks to the computer."""
+    ACTIONS, DEFAULT = ACTIONS, DEFAULT
+
     def __init__(self, folder):
         self.awake, self.folder, self.file, self.lock = None, folder, os.path.join(folder, "deck.json"), threading.Lock()
         self.found, self.found_at = {}, 0.0
@@ -41,7 +44,7 @@ class MacTools:
             with open(self.file, encoding="utf-8") as f:
                 self.tiles = self.clean(json.load(f))
         except (OSError, ValueError):
-            self.tiles = DEFAULT
+            self.tiles = self.DEFAULT
 
     # ---- levels and switches
     @staticmethod
@@ -187,16 +190,20 @@ class MacTools:
         with self.lock:
             if not os.path.exists(cache):
                 os.makedirs(os.path.dirname(cache), exist_ok=True)
-                jxa("""function run(a){const i=$.NSWorkspace.sharedWorkspace.iconForFile(a[0]);
-                    const r=$.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(null,128,128,8,4,true,false,$.NSCalibratedRGBColorSpace,0,0);
-                    $.NSGraphicsContext.saveGraphicsState;$.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(r));
-                    i.drawInRect($.NSMakeRect(0,0,128,128));$.NSGraphicsContext.restoreGraphicsState;
-                    r.representationUsingTypeProperties($.NSBitmapImageFileTypePNG,$()).writeToFileAtomically(a[1],true)}""", path, cache)
+                self.draw_icon(path, cache)
         try:
             with open(cache, "rb") as f:
                 return f.read()
         except OSError:
             return None
+
+    @staticmethod
+    def draw_icon(path, cache):
+        jxa("""function run(a){const i=$.NSWorkspace.sharedWorkspace.iconForFile(a[0]);
+                    const r=$.NSBitmapImageRep.alloc.initWithBitmapDataPlanesPixelsWidePixelsHighBitsPerSampleSamplesPerPixelHasAlphaIsPlanarColorSpaceNameBytesPerRowBitsPerPixel(null,128,128,8,4,true,false,$.NSCalibratedRGBColorSpace,0,0);
+                    $.NSGraphicsContext.saveGraphicsState;$.NSGraphicsContext.setCurrentContext($.NSGraphicsContext.graphicsContextWithBitmapImageRep(r));
+                    i.drawInRect($.NSMakeRect(0,0,128,128));$.NSGraphicsContext.restoreGraphicsState;
+                    r.representationUsingTypeProperties($.NSBitmapImageFileTypePNG,$()).writeToFileAtomically(a[1],true)}""", path, cache)
 
     # ---- the Deck
     @staticmethod
@@ -219,7 +226,7 @@ class MacTools:
         return {"tiles": self.tiles, "state": self.state(), "running": self.running()}
 
     def library(self):
-        return {"actions": ACTIONS, "apps": sorted(self.apps(), key=str.lower), "shortcuts": self.shortcuts()}
+        return {"actions": self.ACTIONS, "apps": sorted(self.apps(), key=str.lower), "shortcuts": self.shortcuts()}
 
     def save(self, tiles):
         self.tiles = self.clean(tiles)
@@ -228,15 +235,19 @@ class MacTools:
         os.replace(self.file + ".tmp", self.file)
         return {"tiles": self.tiles}
 
+    @staticmethod
+    def open(what):
+        return proc.complete(["open", what], timeout=10).returncode == 0
+
     def run(self, t):
         t = (self.clean([t]) or [{}])[0]
         if "do" in t:
             return self.do(t["do"])
         if "app" in t:
             path = self.apps().get(t["app"])
-            return bool(path) and proc.complete(["open", path], timeout=10).returncode == 0
+            return bool(path) and self.open(path)
         if "url" in t:
-            return proc.complete(["open", t["url"]], timeout=10).returncode == 0
+            return self.open(t["url"])
         if "shortcut" in t and t["shortcut"] in self.shortcuts():
             subprocess.Popen(["shortcuts", "run", t["shortcut"]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return True

@@ -47,6 +47,7 @@ import usb  # noqa: E402
 import weather  # noqa: E402
 import wifi  # noqa: E402
 from mac_tools import MacTools, Remote  # noqa: E402
+from win_tools import WinTools  # noqa: E402
 from platforms import paths  # noqa: E402
 from platforms.proc import SubprocessError, TimeoutExpired  # noqa: E402
 
@@ -1102,6 +1103,9 @@ def run_chip_cli(action):
         print(f"chip.py {action}: {e}", flush=True)
 
 
+HAS_DECK = sys.platform in ("darwin", "win32")  # the Deck, the cable (usb.py) and the roads without one (wifi.py)
+
+
 class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         # Host guards against DNS rebinding (a website whose name points at 127.0.0.1), Origin against
@@ -1208,7 +1212,7 @@ class Handler(BaseHTTPRequestHandler):
                                     "ip": q.get("pip", "") if re.fullmatch(r"[\d.]{7,15}", q.get("pip", "")) else None}
                                    if q.get("ssid") else None))  # the phone's own Wi-Fi: names and numbers only
             return self.send_json(dict(stats.snapshot(q.get("who") != "phone" or q.get("screen") == "2"), **typing.snapshot(), settingsRev=settings.rev, skinsRev=skins.rev,
-                                       attention=attention.pending(), pet=pet.snapshot(), remote=remote.pending(), caps=platforms.caps(),
+                                       attention=attention.pending(), pet=pet.snapshot(), remote=remote.pending(), caps=platforms.caps(), os=platforms.NAME,
                                        update=updater.available()))  # a newer version's tag, or ""
         if url.path == "/update":  # the dashboard's Updates card (updates.py)
             if not self.dashboard_only(reading=True):
@@ -1252,17 +1256,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(forecast.get(q["lat"][0], q["lon"][0]))
             except (KeyError, ValueError):
                 return self.send_json({"error": "expected lat and lon"}, 400)
-        if url.path == "/media/art" and sys.platform == "darwin":  # the cover of what is playing (?id= only keeps browsers from reusing the last one)
-            from platforms import macos
-            art = macos.playing.art
+        if url.path == "/media/art" and HAS_DECK:  # the cover of what is playing (?id= only keeps browsers from reusing the last one)
+            if sys.platform == "darwin":
+                from platforms import macos
+                art, kind = macos.playing.art, "image/jpeg"
+            else:
+                art, kind = getattr(platforms, "media_art", lambda: None)() or (None, None)
             if not art:
                 return self.send_json({"error": "no cover"}, 404)
             self.send_response(200)
-            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(art)))
             self.end_headers()
             return self.wfile.write(art)
-        if url.path in ("/deck", "/deck/library", "/deck/icon") and sys.platform == "darwin":  # the page's Deck (mac_tools.py)
+        if url.path in ("/deck", "/deck/library", "/deck/icon") and HAS_DECK:  # the page's Deck (mac_tools.py, win_tools.py)
             if url.path == "/deck/icon":
                 png = mac_tools.icon(parse_qs(url.query).get("app", [""])[0])
                 if not png:
@@ -1293,7 +1300,10 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/manual.pdf":  # the dashboard's "Download the manual" button
             return self.send_file(MANUAL, MANUAL_NAME)
         if url.path.startswith("/preview/"):
-            path = os.path.realpath(os.path.join(PREVIEW, unquote(url.path[9:]) or "index.html"))
+            name = unquote(url.path[9:]) or "index.html"
+            if "\\" in name or ":" in name or name.startswith("/"):  # Windows: \\server\share would be looked up on the network
+                return self.send_json({"error": "not found"}, 404)
+            path = os.path.realpath(os.path.join(PREVIEW, name))
             if path.startswith(PREVIEW + os.sep) and os.path.splitext(path)[1] in TYPES:
                 return self.send_file(path)
         self.send_json({"error": "not found"}, 404)
@@ -1451,7 +1461,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/buddy":  # {say, clip, mood, wear} from this Mac (its app or a script) to the page
             ok = remote.send(self.read_json() or {})
             return self.send_json({"ok": ok}, 200 if ok else 400)
-        if url.path.startswith("/deck/") and sys.platform == "darwin":
+        if url.path.startswith("/deck/") and HAS_DECK:
             if url.path == "/deck/voice":  # a WAV from the tablet's microphone -> {text}
                 wav = self.read_body(700_000)
                 return self.send_json(mac_tools.hear(wav)) if wav is not None else None
@@ -1706,7 +1716,7 @@ attention = Attention()
 typing = Typing()
 updater = updates.Updater(lambda: settings.get())
 usb_link = usb.UsbLink(PORT)
-remote, mac_tools = Remote(), MacTools(os.path.dirname(SETTINGS_FILE))
+remote, mac_tools = Remote(), (WinTools if sys.platform == "win32" else MacTools)(os.path.dirname(SETTINGS_FILE))
 if sys.platform == "darwin":
     stt.mac_speech = mac_tools.hear
 forecast = weather.Weather(paths.config("weather.json"))
@@ -1717,10 +1727,11 @@ if __name__ == "__main__":
     for target in (phone_link.loop, visualizer.run, gaze.run,
                    attention.watch_notifications, typing.loop, updater.loop):
         threading.Thread(target=target, daemon=True).start()
-    if sys.platform == "darwin" and PORT == 8765:  # not in selftest.py's throwaway bridge
+    if HAS_DECK and PORT == 8765:  # not in selftest.py's throwaway bridge
         threading.Thread(target=usb_link.loop, daemon=True).start()
         threading.Thread(target=usb.page_server, args=(usb_link, wifi_link), daemon=True).start()
         threading.Thread(target=wifi_link.run, daemon=True).start()
-        threading.Thread(target=second_screen.loop, daemon=True).start()
+        if sys.platform == "darwin":  # on Windows it can't be started from here (usb.py)
+            threading.Thread(target=second_screen.loop, daemon=True).start()
         threading.Thread(target=wifi_link.call_tablet, args=(usb_link.here,), daemon=True).start()
     BridgeServer(("127.0.0.1", PORT), Handler).serve_forever()
