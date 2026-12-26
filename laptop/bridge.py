@@ -29,6 +29,7 @@ import os
 import re
 import threading
 import time
+import traceback
 import urllib.request
 import sys
 import wave
@@ -161,13 +162,9 @@ class Settings:
 
     def __init__(self):
         self.lock = threading.Lock()
-        try:
-            with open(SETTINGS_FILE) as f:
-                saved = json.load(f)
-        except (OSError, ValueError):
-            saved = {}
-        self.rev = saved.get("rev", 0)
-        values = dict(saved.get("values", {}))
+        saved = paths.load(SETTINGS_FILE)
+        self.rev = saved["rev"] if type(saved.get("rev")) is int else 0
+        values = dict(saved["values"]) if isinstance(saved.get("values"), dict) else {}
         if "dictateOnLaptop" in values:  # replaced by dictEngine
             old = values.pop("dictateOnLaptop")
             values.setdefault("dictEngine", "laptop" if old is True else "phone")
@@ -332,11 +329,7 @@ class Apps:
 
     def __init__(self):
         self.lock = threading.Lock()
-        try:
-            with open(APPS_FILE) as f:
-                self.apps = json.load(f)
-        except (OSError, ValueError):
-            self.apps = {}
+        self.apps = {k: v for k, v in paths.load(APPS_FILE).items() if isinstance(v, dict)}
         for name in KNOWN_AI:
             self.apps.setdefault(name, {"ai": True, "count": 0, "last": None})
 
@@ -685,11 +678,7 @@ class Gaze:
         self.cursor, self.moved_at, self.sync_at = None, 0, 0
         self.monitors = []
         self.locked, self.locked_at = False, 0
-        try:
-            with open(GAZE_FILE) as f:
-                saved = json.load(f)
-        except (OSError, ValueError):
-            saved = {}
+        saved = paths.load(GAZE_FILE)
         self.spots = {k: [float(v[0]), float(v[1])] for k, v in saved.items() if isinstance(saved, dict) and isinstance(k, str)
                       and isinstance(v, list) and len(v) == 2 and all(type(n) in (int, float) and math.isfinite(n) for n in v)}
 
@@ -1723,14 +1712,27 @@ forecast = weather.Weather(paths.config("weather.json"))
 wifi_link = wifi.WifiLink(os.path.dirname(SETTINGS_FILE), {"8080": usb.MAC_PAGE, "8765": PORT}, usb.CABLE_PORT)
 second_screen = (usb.SpaceDesk if sys.platform == "win32" else usb.SecondScreen)(usb_link, wifi_link)
 
+def keep(target, *args):
+    """Runs a background part on its own thread. If it crashes, that is logged and it starts again; the rest goes on."""
+    def run():
+        while True:
+            try:
+                return target(*args)
+            except Exception:
+                print(f"{getattr(target, '__qualname__', target)} crashed, starting it again in 30 s:", flush=True)
+                traceback.print_exc()
+                time.sleep(30)
+    threading.Thread(target=run, daemon=True).start()
+
+
 if __name__ == "__main__":
     for target in (phone_link.loop, visualizer.run, gaze.run,
                    attention.watch_notifications, typing.loop, updater.loop):
-        threading.Thread(target=target, daemon=True).start()
+        keep(target)
     if HAS_DECK and PORT == 8765:  # not in selftest.py's throwaway bridge
-        threading.Thread(target=usb_link.loop, daemon=True).start()
-        threading.Thread(target=usb.page_server, args=(usb_link, wifi_link), daemon=True).start()
-        threading.Thread(target=wifi_link.run, daemon=True).start()
-        threading.Thread(target=second_screen.loop, daemon=True).start()
-        threading.Thread(target=wifi_link.call_tablet, args=(usb_link.here,), daemon=True).start()
+        keep(usb_link.loop)
+        keep(usb.page_server, usb_link, wifi_link)
+        keep(wifi_link.run)
+        keep(second_screen.loop)
+        keep(wifi_link.call_tablet, usb_link.here)
     BridgeServer(("127.0.0.1", PORT), Handler).serve_forever()

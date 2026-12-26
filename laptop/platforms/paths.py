@@ -1,5 +1,6 @@
 """Where Chip keeps its files, the same on every OS: settings and keys in ~/.config/deskbuddy, downloads (speech
 models, whisper-cli) in ~/.local/share/deskbuddy. CHIP_CONFIG_DIR / CHIP_DATA_DIR move them (selftest, CI)."""
+import json
 import os
 
 CONFIG_DIR = os.environ.get("CHIP_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".config", "deskbuddy")
@@ -7,6 +8,16 @@ DATA_DIR = os.environ.get("CHIP_DATA_DIR") or os.path.join(os.path.expanduser("~
 
 LAPTOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the repo's laptop/ folder
 REPO = os.path.dirname(LAPTOP)
+
+
+def load(path):
+    """What a file of ours holds, {} when it is missing or damaged: a power cut while saving must not keep Chip from starting."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def config(*parts):

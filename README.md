@@ -196,7 +196,7 @@ The characters are skin files in [`characters/`](characters). Add one from the d
 
 You need Windows 10 or 11, Python 3.12+ and Node.js 18+, plus a JDK, Git Bash and an Android SDK folder to build the tablet app.
 
-1. Get the code and double-click `Install Chip.cmd`. It starts by itself at every login.
+1. Get the code and double-click `Install Chip.cmd`. It starts by itself at every login. To update, or if setup stops with an error, [download the newest ZIP](https://github.com/Darshcmd/deskbuddy/archive/refs/heads/main.zip), extract it and double-click that file there; your settings stay.
 2. Get Google's `adb` for the cable:
 
    ```bash

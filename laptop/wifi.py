@@ -219,11 +219,18 @@ class WifiLink:
         self.cert, self.making, self.failed_at = "", threading.Lock(), None
         if not IS_WIN or self.has_cert():
             self.certificate()
-        if not os.path.exists(self.token_file):
-            with open(os.open(self.token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-                f.write(secrets.token_hex(32))
-        with open(self.token_file) as f:
-            self.token = f.read().strip()
+        try:
+            with open(self.token_file, encoding="ascii") as f:
+                self.token = f.read().strip()
+        except (OSError, ValueError):
+            self.token = ""
+        if not re.fullmatch("[0-9a-f]{64}", self.token):  # none yet, or damaged: an empty key would let anyone in
+            self.token = secrets.token_hex(32)  # the tablet gets it on its next visit over the cable
+            try:
+                with open(os.open(self.token_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                    f.write(self.token)
+            except OSError as e:
+                print("wifi: the key could not be saved:", type(e).__name__, e, flush=True)
 
     def has_cert(self):
         return os.path.exists(self.key_file) and os.path.exists(self.cert_file)
@@ -238,7 +245,7 @@ class WifiLink:
                     self.make_cert()
                 with open(self.cert_file) as f:
                     self.cert = base64.b64encode(hashlib.sha256(ssl.PEM_cert_to_DER_cert(f.read())).digest()).decode()
-            except (OSError, ValueError, subprocess.SubprocessError) as e:
+            except Exception as e:  # whatever it is, only the Wi-Fi road is missing: the bridge has to start
                 self.failed_at = time.monotonic()
                 print("wifi: no certificate:", type(e).__name__, e, flush=True)
 

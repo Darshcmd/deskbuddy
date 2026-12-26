@@ -145,8 +145,14 @@ def make_venv(python):
         r = proc.complete([python, "-m", "venv", VENV], timeout=300)
         if r.returncode != 0:
             fail("could not make the venv:\n" + (r.stderr or r.stdout)[-1500:])
-    r = proc.complete([VENV_PY, "-I", "-m", "pip", "install", "--disable-pip-version-check", "-q", "-r", REQUIREMENTS],
-                      timeout=900)
+    pip = [VENV_PY, "-I", "-m", "pip", "install", "--disable-pip-version-check", "-q"]
+    r = proc.complete([*pip, "-r", REQUIREMENTS], timeout=900)
+    if r.returncode != 0 and IS_WIN:  # only psutil is needed to run; winrt is for the music card
+        with open(REQUIREMENTS, encoding="utf-8") as f:
+            needed = [line.strip() for line in f if line.startswith("psutil")]
+        if proc.complete([*pip, *needed], timeout=900).returncode == 0:
+            say("  the music card's packages could not be installed, so it stays empty. Run this again later to add them.")
+            return
     if r.returncode != 0:
         fail("pip could not install Chip's Python packages (is there an internet connection?):\n" + (r.stderr or r.stdout)[-1500:])
 
@@ -322,10 +328,11 @@ def make_key(fix):
 
 
 def wait_for_bridge(log):
-    deadline = time.time() + 45
+    deadline = time.time() + 120  # a slow PC, with a virus scanner reading every file for the first time
     while not bridge_answers():
         if time.time() > deadline:
-            fail(f"the bridge doesn't answer on 127.0.0.1:{PORT}. Its log ({log}):\n" + log_tail(log))
+            fail(f"the bridge doesn't answer on 127.0.0.1:{PORT}. Its log ({log}):\n" + log_tail(log)
+                 + "\nIf this is an older copy, get the newest one first: https://github.com/Darshcmd/deskbuddy/archive/refs/heads/main.zip")
         time.sleep(0.5)
 
 

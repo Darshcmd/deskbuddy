@@ -28,6 +28,7 @@ jobs:
       - run: python -I laptop/test_skins.py
       - run: python -I laptop/selftest.py
       - run: python -I laptop/tests/test_link.py
+      - run: python -I laptop/tests/test_startup.py
       - run: python -I laptop/tests/test_dictation.py
       - run: python3 -I laptop/tests/test_hooks.py
       - run: python3 -I laptop/tests/test_update_zip.py
@@ -55,6 +56,7 @@ jobs:
       - run: python -I -X utf8 laptop/tests/test_link.py
         if: runner.arch != 'ARM64'
       - run: python -I -X utf8 laptop/tests/test_hooks.py
+      - run: python -I -X utf8 laptop/tests/test_startup.py  # broken files, missing programs, spaces in the path
       - run: python -I -X utf8 laptop/tests/test_update_zip.py
       - name: Windows - volume, visualizer sound, GPU, pointer, cover
         if: ${{ !cancelled() && runner.os == 'Windows' }}
@@ -78,6 +80,26 @@ jobs:
           "$ANDROID_HOME/build-tools/34.0.0/apksigner.bat" verify --verbose android/deskbuddy.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt.exe" dump badging android/deskbuddy.apk | head -3
       # S5: the Windows installer, the bridge it starts, typing into a real window, then the uninstall
+      - name: Windows - the downloaded ZIP in a folder with spaces, first without the music card's packages, then whole
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          CHIP_NO_PAUSE: "1"
+        run: |
+          $zip = "$env:RUNNER_TEMP\main.zip"; $to = "$env:RUNNER_TEMP\Tosh Vids\Downloads (1)"
+          git archive --format=zip --prefix=deskbuddy-main/ -o $zip HEAD
+          Expand-Archive $zip $to
+          Set-Content "$env:RUNNER_TEMP\no-winrt.txt" "winrt-runtime==0.0.1"
+          $env:PIP_CONSTRAINT = "$env:RUNNER_TEMP\no-winrt.txt"
+          $out = & "$to\deskbuddy-main\Install Chip.cmd" --ci | Tee-Object -Variable shown; $shown
+          if ($LASTEXITCODE -ne 0) { throw "setup stopped because of an optional package" }
+          if (-not ($out -match "music card")) { throw "the missing packages were not mentioned" }
+          Invoke-RestMethod http://127.0.0.1:8765/stats | Out-Null
+          $env:PIP_CONSTRAINT = $null
+          & "$to\deskbuddy-main\Install Chip.cmd" --ci
+          if ($LASTEXITCODE -ne 0) { throw "setup from the ZIP failed" }
+          Invoke-RestMethod http://127.0.0.1:8765/stats | Out-Null
+          if (Select-String -Path "$HOME\.local\share\deskbuddy\bridge.log" -Pattern "Traceback" -Quiet) { throw "an error in the bridge's log" }
       - name: Windows - install.py --ci
         if: runner.os == 'Windows'
         shell: bash

@@ -45,11 +45,7 @@ class QuickServer(ThreadingHTTPServer):
 
 
 def load_state():
-    try:
-        with open(STATE_FILE) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+    return paths.load(STATE_FILE)
 
 
 def save_state(state):
@@ -90,12 +86,8 @@ class Phones:
         return os.path.exists(self.path)
 
     def load(self):
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                data = json.load(f)
-        except (OSError, ValueError):
-            data = {}
-        phones = [p for p in data.get("phones") or [] if isinstance(p, dict) and p.get("id") and p.get("keys")]
+        data = paths.load(self.path)
+        phones = [p for p in (data["phones"] if isinstance(data.get("phones"), list) else []) if isinstance(p, dict) and p.get("id") and p.get("keys")]
         active = data.get("active")
         return {"active": active if any(p["id"] == active for p in phones) else None, "phones": phones}
 

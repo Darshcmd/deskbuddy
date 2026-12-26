@@ -6,6 +6,8 @@ import threading
 import time
 from urllib.request import urlopen
 
+from platforms import paths
+
 FORECAST = ("https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&hourly=temperature_2m,apparent_temperature,weather_code,"
             "precipitation_probability,is_day&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&timezone=auto&forecast_days=2")
 AIR = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude={}&longitude={}&hourly=us_aqi&timezone=auto&forecast_days=2"
@@ -15,11 +17,7 @@ RETRY = 1800  # seconds between tries while there is no internet
 class Weather:
     def __init__(self, path):
         self.path, self.lock, self.tried, self.tried_place = path, threading.Lock(), 0.0, None
-        try:
-            with open(path, encoding="utf-8") as f:
-                self.data = json.load(f)
-        except (OSError, ValueError):
-            self.data = {}
+        self.data = paths.load(path)
 
     @staticmethod
     def fetch(url):

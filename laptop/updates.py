@@ -148,11 +148,7 @@ class Updater:
         self.busy = ""  # "checking" | "updating" | ""
         self.error = ""
         self.restarting = False
-        try:
-            with open(STATE_FILE, encoding="utf-8") as f:
-                saved = json.load(f)
-        except (OSError, ValueError):
-            saved = {}
+        saved = paths.load(STATE_FILE)
         self.checked = saved.get("checked", 0) if isinstance(saved.get("checked"), (int, float)) else 0
         self.latest = saved.get("latest") if isinstance(saved.get("latest"), dict) else None
 
