@@ -56,6 +56,14 @@ jobs:
         if: runner.arch != 'ARM64'
       - run: python -I -X utf8 laptop/tests/test_hooks.py
       - run: python -I -X utf8 laptop/tests/test_update_zip.py
+      - name: Windows - volume, visualizer sound, GPU, pointer, cover
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          code=0
+          python -I -X utf8 laptop/tests/test_windows_av.py || code=$?
+          if [ "$code" = 77 ]; then echo "::warning::no sound output on this runner: volume and visualizer sound were not tested"; exit 0; fi
+          exit $code
       # S5: the Windows installer, the bridge it starts, typing into a real window, then the uninstall
       - name: Windows - install.py --ci
         if: runner.os == 'Windows'
