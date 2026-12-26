@@ -190,7 +190,7 @@ Plug the tablet in once and open deskbuddy on it: that pairs the two. For life w
 
 The characters are skin files in [`characters/`](characters). Add one from the dashboard's **Skins** page. They are drawn by [`design/make_characters.py`](design/make_characters.py).
 
-**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). Both run without a cable over Bluetooth: the face, music card, visualizer, Deck page and games were checked that way. Speech over Bluetooth has only been checked with a recording, not with the tablet's own microphone. On Linux, or with a phone, follow the [original Chip guide](docs/CHIP.md).
+**Tested so far:** one Mac and one Samsung Galaxy Tab A 2018 (Android 9). Both run without a cable over Bluetooth: the face, music card, visualizer, Deck page and games were checked that way. Voice has only been checked with a recording, not yet with the tablet's own microphone or for certain over Bluetooth. On Linux, or with a phone, follow the [original Chip guide](docs/CHIP.md).
 
 ### On Windows
 
