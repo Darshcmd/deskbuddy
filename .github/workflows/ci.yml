@@ -3,6 +3,7 @@ on:
   push:
     branches: [port, main]
   pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
