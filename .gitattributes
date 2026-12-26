@@ -1,2 +1,4 @@
 # cmd.exe misreads labels and gotos in LF-only batch files: keep them CRLF in every checkout and in GitHub's ZIP
 *.cmd text eol=crlf
+# the trailer is for the README: leave it out of the ZIP people install from
+docs/trailer.mp4 export-ignore
