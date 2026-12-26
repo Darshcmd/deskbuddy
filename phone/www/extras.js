@@ -142,9 +142,31 @@
   const talkBack = (t, ms) => { say(t, ms || 4000, true); if (ear === "always") { B.native.deaf(); setTimeout(hearAgain, 1200 + t.length * 75); } };
   function hearAgain() { if (always && B.native && B.native.micAllowed() && !document.hidden) { ear = "always"; B.native.listen(true); } else ear = ""; }
   function listen() {
-    if (!B.native || !B.native.listen) return say("Voice needs the tablet app", 3000);
+    if (!B.native || !B.native.listen) return listenPhone();
     if (!B.native.micAllowed()) { B.native.askMic(); return say("Allow the microphone, then tap again", 4000); }
     ear = "once"; B.wakeFor(20000); sfx.boop(); B.express("listen", 7000); say("Listening…", 6000); B.native.listen(false);
+  }
+  // Without the tablet app (Chrome and Termux, the Chip way) the phone's own dictation records (phone/dictation.py) and the
+  // engine chosen on the dashboard turns it into text, offline with the phone or laptop engine. Tap Speak, talk, tap again.
+  const phoneEar = { on: false, t: 0 };
+  async function listenPhone() {
+    if (phoneEar.on) return hearPhone();
+    if (B.state.phone && B.state.phone.usb) return say("Voice needs the tablet app", 3000);  // a tablet on the cable has no Termux
+    const r = await fetch("/api/dictate/start", { method: "POST" }).then((x) => x.json()).catch(() => null);
+    if (!r || !r.ok) return say(r && r.error === "busy" ? "I'm still on the last one" : "The mic isn't available right now", 3000);
+    phoneEar.on = true; B.wakeFor(20000); sfx.boop(); B.express("listen", 9000); say("Listening… tap Speak again when you're done", 9000);
+    phoneEar.t = setTimeout(hearPhone, 9000);
+  }
+  async function hearPhone() {
+    clearTimeout(phoneEar.t);
+    if (!phoneEar.on) return;
+    phoneEar.on = false;
+    const p = B.prefs, engine = ["phone", "laptop", "cloud"].indexOf(p.dictEngine) >= 0 ? p.dictEngine : "laptop";
+    B.express("think", 9000); say("…", 8000);
+    const r = await fetch(`/api/dictate/stop?on=${engine}&lang=${encodeURIComponent(p.dictLang)}${p.fastDictation ? "&fast=1" : ""}`, { method: "POST" }).then((x) => x.json()).catch(() => null);
+    const text = ((r && r.text) || "").trim();
+    if (!text) return say(!r ? "The mic isn't available right now" : r.error === "silence" || r.error === "too_short" ? "I didn't hear anything" : r.error === "offline" ? "I can't reach the speech engine" : "I didn't catch that", 3500);
+    await ask(text);
   }
   window.onHearing = () => { if (ear === "once") B.express("listen", 12000); };
   window.onHeard = async (b64) => {
@@ -214,7 +236,10 @@
     B.wakeFor(30000); play("vibrate"); for (let i = 0; i < 4; i++) setTimeout(() => sfx.alert(), i * 900);
     say(due[0].what ? `Time to ${due[0].what}!` : "Time's up!", 15000, true);
   }, 500);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ear) B.native.deaf(); ear = ""; } else hearAgain(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && phoneEar.on) { phoneEar.on = false; clearTimeout(phoneEar.t); fetch("/api/dictate/cancel", { method: "POST" }).catch(() => null); }
+    if (document.hidden) { if (ear) B.native.deaf(); ear = ""; } else hearAgain();
+  });
   setTimeout(hearAgain, 3000);
   $("#micbtn").addEventListener("click", listen);
 
