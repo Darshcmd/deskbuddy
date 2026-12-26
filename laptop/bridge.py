@@ -1479,7 +1479,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": ok, "state": mac_tools.state()}, 200 if ok else 404)
         if url.path in ("/second-screen/start", "/second-screen/stop"):  # from the tablet's page or the dashboard
             error = second_screen.start() if url.path.endswith("start") else second_screen.stop()
-            return self.send_json({"ok": not error, "error": error, "message": usb.SecondScreen.ERRORS.get(error, "")}, 409 if error else 200)
+            return self.send_json({"ok": not error, "error": error, "message": second_screen.ERRORS.get(error, "")}, 409 if error else 200)
         if url.path == "/agent/seen":  # you tapped the pet
             pet.seen()
             return self.send_json({"ok": True})
@@ -1721,7 +1721,7 @@ if sys.platform == "darwin":
     stt.mac_speech = mac_tools.hear
 forecast = weather.Weather(paths.config("weather.json"))
 wifi_link = wifi.WifiLink(os.path.dirname(SETTINGS_FILE), {"8080": usb.MAC_PAGE, "8765": PORT}, usb.CABLE_PORT)
-second_screen = usb.SecondScreen(usb_link, wifi_link)
+second_screen = (usb.SpaceDesk if sys.platform == "win32" else usb.SecondScreen)(usb_link, wifi_link)
 
 if __name__ == "__main__":
     for target in (phone_link.loop, visualizer.run, gaze.run,
@@ -1731,7 +1731,6 @@ if __name__ == "__main__":
         threading.Thread(target=usb_link.loop, daemon=True).start()
         threading.Thread(target=usb.page_server, args=(usb_link, wifi_link), daemon=True).start()
         threading.Thread(target=wifi_link.run, daemon=True).start()
-        if sys.platform == "darwin":  # on Windows it can't be started from here (usb.py)
-            threading.Thread(target=second_screen.loop, daemon=True).start()
+        threading.Thread(target=second_screen.loop, daemon=True).start()
         threading.Thread(target=wifi_link.call_tablet, args=(usb_link.here,), daemon=True).start()
     BridgeServer(("127.0.0.1", PORT), Handler).serve_forever()

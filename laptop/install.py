@@ -388,6 +388,9 @@ def install_windows(args):
     if not usb.adb_path():
         say("For a tablet on a USB cable, get Google's adb (Chip finds it within a minute):\n"
             "  winget install --id Google.PlatformTools --exact")
+    say("To use that tablet as a second screen too, get spacedesk (free for private use): its driver for this PC from\n"
+        "  https://www.spacedesk.net/download/ and its app from the tablet's Play Store. Then once, in the app:\n"
+        "  Settings, Automatic Connect, 127.0.0.1")
     if not args.ci:
         import webbrowser
         webbrowser.open(DASHBOARD + "#connections")  # first job: pair the phone

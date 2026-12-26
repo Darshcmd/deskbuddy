@@ -312,8 +312,6 @@
   const words = (t) => (pc ? String(t).replace(/\b(the|my) Mac\b/gi, "$1 PC") : t);
   function computer(os) {
     if (os) { pc = os === "windows"; store.set("pc", pc); }
-    // BetterCast can't be started from here on Windows (laptop/usb.py)
-    for (const s of ["#cast", '[data-toggle="cast"]']) $(s).style.display = pc ? "none" : "";
     if (pc) $("#viz-wait").innerHTML = "<span>♪ Play something on the PC</span>";
   }
   computer();
@@ -1453,7 +1451,8 @@
     casting = false;
     if (r && r.ok) return bubbleNow("", 1);
     react("castIn"); express("worried", 3000);
-    bubbleNow((r && r.message) || "I can't reach the Mac right now", 4500);
+    const why = (r && r.message) || "I can't reach the Mac right now", long = why.length > 80;
+    bubbleNow(why, long ? 12000 : 4500, long);
   }
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState !== "visible" || casting) return;
