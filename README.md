@@ -7,7 +7,7 @@
 
 <h3 align="center">Your old phone or tablet has been sitting in a drawer, thinking about what it did.<br>Give it eight jobs.</h3>
 
-<p align="center"><a href="https://github.com/Darshcmd/deskbuddy/blob/main/docs/trailer.mp4"><img src="docs/img/trailer.jpg" width="860" alt="Watch the 90-second trailer: deskbuddy turns a spare Android phone or tablet into company for your computer"></a></p>
+<p align="center"><a href="https://cdn.jsdelivr.net/gh/Darshcmd/deskbuddy@bd460f96d082e905bad815f0427558bdb804c709/trailer.mp4"><img src="docs/img/trailer.jpg" width="860" alt="Watch the 90-second trailer: deskbuddy turns a spare Android phone or tablet into company for your computer"></a></p>
 
 <p align="center"><img src="docs/img/doodles/01-eight-jobs.png" width="860" alt="An octopus sits on a tablet and holds a clock, the weather, a focus timer, music, a lamp, a second screen, a game controller and a padlock for the Mac"></p>
 
