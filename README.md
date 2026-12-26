@@ -185,46 +185,75 @@ It is a real app on both sides, opens by itself after a restart, and follows the
   <a href="https://github.com/Darshcmd/deskbuddy/releases/latest/download/deskbuddy-tablet.apk"><img src="https://img.shields.io/badge/Download_for-Tablet-7ee6a8?style=for-the-badge&labelColor=0b1319" height="44" alt="Download the tablet app"></a>
 </p>
 
-You need the one for your computer and the one for the tablet. Windows and Mac get the same ZIP, always the newest version. Extract it. On Windows, move the `deskbuddy-main` folder somewhere it can stay: deskbuddy runs from there. On a Mac the commands below do that.
+Get two files: the one for your computer and the one for the tablet. Save both on the computer. Windows and Mac use the same ZIP.
 
-### 2. Set up the computer
+### 2. Get the tablet ready
 
-| | Windows 10 or 11 (64-bit) | Mac (macOS 14.2 or newer) |
-|---|---|---|
-| **First** | Nothing: setup gets Python and Node.js if they are missing | [Python 3.12+](https://www.python.org/downloads/macos/), [Node.js 18+](https://nodejs.org/en/download), and Apple's tools: `xcode-select --install`, then wait until they have finished installing |
-| **Then** | Double-click `Install Chip.cmd` in the folder | Run the commands below in Terminal |
-| **Done when** | The dashboard opens in your browser | The dashboard has opened **and** the last command has printed `.../Applications/deskbuddy.app` |
+You need an Android 7+ tablet and a USB cable that carries data.
 
-On the Mac. The first line moves the folder out of Downloads, because macOS keeps background programs out of there:
+1. Open **Settings > About tablet > Software information** and tap **Build number** seven times. (On some tablets it is right under **About tablet**.)
+2. Go back to **Settings > Developer options** and switch on **USB debugging**.
+3. Plug the tablet into the computer. When it asks to allow USB debugging, tap **Allow**.
 
-```bash
-mv ~/Downloads/deskbuddy-main ~/deskbuddy
-cd ~/deskbuddy
-python3 laptop/install.py
-sh mac/build.sh
-```
+### 3. Set up the computer
 
-Setup also opens the Mac's Accessibility settings: switch on Python there if you want deskbuddy to type what you say.
+#### Windows 10 or 11 (64-bit)
 
-Either way it starts by itself at every login. Windows may warn about a file from the internet: choose **More info > Run anyway** if you trust it. The code is all here to read.
+1. Right-click the ZIP, choose **Extract All**, and move the folder somewhere it can stay: deskbuddy runs from there.
+2. Open it until you see `Install Chip.cmd`, and double-click that. It gets Python and Node.js if they are missing. If Windows warns about a file from the internet, choose **More info > Run anyway** if you trust it; all the code is here to read.
+3. When the dashboard opens in your browser, the computer is done. Open PowerShell and get Google's `adb`:
 
-**To update, or if setup stops with an error:** delete the old deskbuddy folder, download again and run the same step. Your settings stay.
+   ```powershell
+   winget install --id Google.PlatformTools --exact
+   ```
 
-### 3. Put the app on the tablet
+4. Open a **new** PowerShell window and put the app on the tablet:
 
-You need an Android 7+ tablet with USB debugging on, and Google's `adb` on the computer. On a Mac that takes [Homebrew](https://brew.sh); follow the "Next steps" it prints.
+   ```powershell
+   cd ~\Downloads
+   adb install -r deskbuddy-tablet.apk
+   ```
 
-| Windows | Mac |
+5. Open deskbuddy on the tablet. Done.
+
+#### Mac (macOS 14.2 or newer)
+
+1. Install [Python 3.12+](https://www.python.org/downloads/macos/), [Node.js 18+](https://nodejs.org/en/download) and [Homebrew](https://brew.sh) (follow the "Next steps" it prints). Homebrew also brings the Apple tools deskbuddy needs.
+2. Extract the ZIP, open Terminal and run these one at a time. The first moves the folder out of Downloads, because macOS keeps background programs out of there:
+
+   ```bash
+   mv ~/Downloads/deskbuddy-main ~/deskbuddy
+   cd ~/deskbuddy
+   python3 laptop/install.py
+   sh mac/build.sh
+   ```
+
+   The dashboard opens in your browser, and the last command prints `.../Applications/deskbuddy.app`. Setup also opens the Accessibility settings: switch on Python there if you want deskbuddy to type what you say.
+3. Put the app on the tablet:
+
+   ```bash
+   brew install --cask android-platform-tools
+   cd ~/Downloads
+   adb install -r deskbuddy-tablet.apk
+   ```
+
+4. Open deskbuddy on the tablet. Done.
+
+From now on deskbuddy starts by itself when you log in.
+
+<details>
+<summary><b>Something went wrong, or you want to update</b></summary>
+
+| What you see | What to do |
 |---|---|
-| `winget install --id Google.PlatformTools --exact` | `brew install --cask android-platform-tools` |
+| Setup stops with an error, or you want the newest version | Delete the old deskbuddy folder, download the ZIP again and repeat step 3. Your settings stay |
+| `adb` is not recognized, or not found | Open a new terminal window and try again |
+| `no devices/emulators found` | Use another cable or USB port, and check that USB debugging is on |
+| `unauthorized` | Unlock the tablet and tap **Allow** |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Uninstall the deskbuddy that is on the tablet, then install again |
+| "another program uses port 8765" | Close that program or restart the computer, then run setup again |
 
-Download [the tablet app](https://github.com/Darshcmd/deskbuddy/releases/latest/download/deskbuddy-tablet.apk) to the computer, open a new terminal in that folder, plug the tablet in and run:
-
-```bash
-adb install -r deskbuddy-tablet.apk
-```
-
-Allow USB debugging on the tablet if it asks, then open deskbuddy on it: that pairs the two.
+</details>
 
 <details>
 <summary>Build the tablet app yourself</summary>
