@@ -54,6 +54,7 @@ macOS 14+ support. See [CONTRIBUTING.md](CONTRIBUTING.md) for contributor guidan
   log ~/Library/Logs/deskbuddy-bridge.log, prints which Python to allow in Accessibility). CI on macos-latest: selftest with the same
   CHIP_EXPECT_CAPS, `tests/test_macos.py` (key events read back, nothing posted), install --ci twice, --uninstall.
 - `laptop/updates.py` — dashboard **About & Updates** and ZIP update logic. Tests live in `laptop/tests/test_update_zip.py`.
+- `laptop/localai.py` (Ollama) and `laptop/agyai.py` (Google's Antigravity CLI, `agy -p`, all agy tools denied, words as one argv item, no shell) turn spoken commands MacTools.ask doesn't know into one it does (settings askOllama/askAgy, both off; dashboard GET /ollama, /agy). Tests: `tests/test_localai.py`, `tests/test_agyai.py` (fake agy: `tests/fake_agy.py`).
 - `laptop/hooks.py` — the dashboard's AI agents card manages Codex, Claude Code, and Gemini CLI hooks and the opencode
   plugin. Install, remove, and test via dashboard-only `/hooks*` routes. `laptop/tests/test_hooks.py` uses a temporary home.
 - Connections page in `laptop/dashboard.html` (Reconnect, Find phone, Add phone = pairing wizard, Forget, Doctor).

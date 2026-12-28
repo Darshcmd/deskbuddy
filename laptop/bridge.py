@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # python -I skips the script's folder
+import agyai  # noqa: E402
 import hooks  # noqa: E402
 import localai  # noqa: E402
 import link  # noqa: E402
@@ -136,6 +137,7 @@ DEFAULTS = dict.fromkeys(TOGGLES, True) | {
     "linkKeepAlive": 10, "linkRetry": 5, "sshPort": 8022,  # ssh keep-alive / retry seconds, sshd's port in Termux
     "personalPhone": False,  # a phone that is also in use: no brightness control (the face runs as an installed web app)
     "askOllama": False, "ollamaModel": "",  # spoken commands Chip doesn't know go to Ollama on this laptop (localai.py); "" = its first model
+    "askAgy": False, "agyModel": "",  # ...or to Google's Antigravity CLI, agy -p (agyai.py), after Ollama if both are on; "" = agy's default model
 }
 RANGES = {"stretchMin": (10, 180), "brightnessDay": (5, 255), "brightnessNight": (0, 100), "drowsyMin": (5, 240),
           "torchSeconds": (1, 60), "soundSeconds": (1, 60), "soundVolume": (5, 100), "remindEvery": (10, 300),
@@ -182,6 +184,8 @@ class Settings:
             return value if isinstance(value, str) and re.fullmatch(r"[\w.:/@+-]{0,100}", value) else None
         if key == "dictCloudUrl":  # "" or https only (for the custom provider)
             return value.strip() if value == "" or (isinstance(value, str) and stt.custom_endpoint(value)) else None
+        if key == "agyModel":  # "" = agy's default, else a slug from `agy models` like gemini-3.1-pro-high
+            return value if isinstance(value, str) and re.fullmatch(r"[\w.:/-]{0,100}", value) and not value.startswith("-") else None
         if key == "ollamaModel":  # "" = Ollama's first model, else a name like llama3.2:3b or qwen2.5:7b-instruct
             return value if isinstance(value, str) and re.fullmatch(r"[\w.:/-]{0,100}", value) else None
         if key == "dictAzureRegion":
@@ -1278,6 +1282,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self.dashboard_only(reading=True):
                 return
             return self.send_json(localai.status(settings.get()["ollamaModel"]))
+        if url.path == "/agy":  # the dashboard's Antigravity row: is agy installed, signed in, its quota (agyai.py)
+            if not self.dashboard_only(reading=True):
+                return
+            return self.send_json(agyai.status())
         if url.path == "/second-screen":  # the tablet as an extra display (usb.py)
             return self.send_json(second_screen.state())
         if url.path == "/link/pair":  # carries the pairing token: never to the phone's page
@@ -1472,6 +1480,8 @@ class Handler(BaseHTTPRequestHandler):
                 r = mac_tools.ask(text)
                 if not r and cfg["askOllama"] and d.get("ai") is not False:  # localai.py: off unless switched on
                     r = localai.ask(text, mac_tools.ask, cfg["ollamaModel"])
+                if not r and cfg["askAgy"] and d.get("ai") is not False:  # agyai.py: off unless switched on; after Ollama
+                    r = agyai.ask(text, mac_tools.ask, cfg["agyModel"])
                 return self.send_json(r)
             if url.path == "/deck/mode":  # {steps}: several switches at once; says how they were, to put them back
                 return self.send_json(mac_tools.steps(d.get("steps")))

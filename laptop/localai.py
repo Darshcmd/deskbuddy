@@ -103,6 +103,11 @@ def interpret(text, model):
         out = json.loads(r["message"]["content"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
+    return tidy(out)
+
+
+def tidy(out):
+    """A model's {"command", "reply"} made safe to use (agyai.py shares it), or None when it holds nothing usable."""
     if not isinstance(out, dict):
         return None
     command = " ".join(str(out.get("command") or "").split())[:200]
@@ -116,7 +121,11 @@ def ask(text, run, model):
     """For a command `run` (MacTools.ask) didn't know: {reply} after doing the model's command; {retry: command} when it
     is one only the phone's page does (timers, notes, modes: the page asks itself once more, without the model); the
     model's sentence; or {} if nothing helped. The model's command never comes back here: no loops."""
-    out = interpret(text, model)
+    return carry_out(text, interpret(text, model), run)
+
+
+def carry_out(text, out, run):
+    """What ask() does with a tidy()'d answer (agyai.py shares it): the command through run() once, else the sentence."""
     if not out:
         return {}
     if out["command"] and re.sub(r"\W", "", out["command"].lower()) != re.sub(r"\W", "", text.lower()):
