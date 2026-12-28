@@ -583,6 +583,9 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
     `<button class="chip go" id="stt-save">Save</button><button class="chip" id="stt-clear">Clear</button></div>` +
     `<small class="res" id="stt-keystate"></small>` +
     `<p class="hint">Keys are kept only on this laptop (<code>~/.config/deskbuddy/secrets.json</code>, owner-only) and are never sent to the phone or shown again.</p></div>`;
+  const OLLAMA_HTML = `<div class="row" data-needs="askOllama"><span class="txt"><b>Model</b><small id="ollama-state">Looking for Ollama…</small></span></div>` +
+    `<div id="ollama-pick" class="seg" data-needs="askOllama"></div>`;
+  const AGY_HTML = `<div class="row" data-needs="askAgy"><span class="txt"><b>Antigravity CLI</b><small id="agy-state">Looking for agy…</small></span></div>`;
   const STT_TEST = `<div class="row"><span class="txt"><b>Test the engine</b><small class="priv" id="stt-priv"></small></span>` +
     `<span class="res" id="stt-res"></span><button class="chip" id="stt-test">Test</button></div>`;
   const ATTN_TRY = `<div class="row"><span class="txt"><b>Test the alert</b><small>Blinks and plays the sound once, the way a real alert would</small></span>` +
@@ -867,6 +870,12 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
       { title: "Laptop model", needs: "dictation", attrs: ' data-stt-show="laptop"', blocked: turnOn("dictation"), rows: [raw(STT_LAPTOP)] },
       { title: "Cloud provider", needs: "dictation", attrs: ' data-stt-show="cloud"', blocked: turnOn("dictation"), rows: [raw(STT_CLOUD)] },
       { title: "Try it", needs: "dictation", blocked: turnOn("dictation"), rows: [raw(STT_TEST)] },
+      { title: "Commands Chip doesn't know", rows: [
+        sw("askOllama", "Ask a local AI (Ollama)", "When a spoken command isn't one Chip knows, a model in Ollama on this laptop picks the closest one (\u201cit's too loud\u201d turns the volume down) or answers in a sentence. Nothing leaves this laptop. Needs Ollama running with a model pulled, e.g. ollama pull llama3.2"),
+        raw(OLLAMA_HTML),
+        sw("askAgy", "Ask Antigravity (agy)", "When a spoken command isn't one Chip knows (and Ollama, if it is on, couldn't help), Google's Antigravity CLI picks the closest command or answers in a sentence. Uses your Google account's Antigravity quota, not a Gemini API key. The words you said go to Google. agy's own tools stay off: it only picks a command, Chip does it. Needs agy installed and signed in once: see docs/CHIP.md"),
+        raw(AGY_HTML),
+      ] },
     ] },
     { id: "connections", nav: "Laptop", title: "Connections", cls: "conn",
       desc: "Pair your phone and check its Wi-Fi connection to this laptop.", groups: [
@@ -1131,6 +1140,8 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
     if (gazeEl) { gazeEl.hidden = !S.gazeFollow || !capOk("gazeFollow"); pollGaze(); }   // no monitor setup, and no pointer polling, while the toggle is off
     renderApps(); if (typeof loadAgents === "function" && $("#agents")) loadAgents();
     renderPlace();
+    renderOllama();
+    renderAgy();
     // Chip's accent colours its previews (the gaze map's phone); the custom swatch and colour row show only with Custom
     document.documentElement.style.setProperty("--chip", (S.accent === "custom" ? S.accentColor : ACCENTS[S.accent]) || ACCENTS.cyan);
     document.documentElement.style.setProperty("--custom", S.accentColor || ACCENTS.cyan);
@@ -1186,6 +1197,38 @@ ul.perms { margin: 0; padding-left: 20px; color: var(--soft); font-size: 13.5px;
     if (!r) return toast("Couldn't save. Is the desk buddy bridge running?", true);
     if (!saving) { S = r; render(); }
     toast("Saved ✓");
+  }
+  // The local AI row (GET /ollama, laptop/localai.py): is Ollama running, its models; asked at most every 15 s while on
+  let ollama = null, ollamaAt = 0;
+  async function renderOllama() {
+    const st = $("#ollama-state"), pick = $("#ollama-pick");
+    if (!st || !S.askOllama) return;
+    if (Date.now() - ollamaAt > 15000) {
+      ollamaAt = Date.now();
+      ollama = await fetch("/ollama").then((x) => x.json()).catch(() => null);
+    }
+    if (!ollama) return void (st.textContent = "Couldn't ask the bridge");
+    st.textContent = !ollama.running ? "Ollama isn't running on this laptop. Start it, then come back here"
+      : !ollama.models.length ? "Ollama has no models yet: run ollama pull llama3.2" : `Uses ${ollama.model}. Pick another:`;
+    const cur = S.ollamaModel || ollama.model;
+    pick.hidden = !ollama.models.length;
+    pick.innerHTML = ollama.models.map((m) => `<button class="chip" data-ollama-model="${esc(m)}" aria-pressed="${m === cur}">${esc(m)}</button>`).join("");
+  }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-ollama-model]"); if (b && S) save({ ollamaModel: b.dataset.ollamaModel }); });
+  // The Antigravity row (GET /agy, laptop/agyai.py): installed, signed in, its quota; asked at most every 15 s while on
+  let agy = null, agyAt = 0;
+  async function renderAgy() {
+    const st = $("#agy-state");
+    if (!st || !S.askAgy) return;
+    if (Date.now() - agyAt > 15000) {
+      agyAt = Date.now();
+      agy = await fetch("/agy").then((x) => x.json()).catch(() => null);
+    }
+    if (!agy) return void (st.textContent = "Couldn't ask the bridge");
+    const problem = { quota: " Last try: out of quota.", timeout: " Last try: took too long.", error: " Last try: no usable answer." }[agy.problem] || "";
+    st.textContent = !agy.found ? "agy isn't installed: see Antigravity CLI in docs/CHIP.md, then come back here"
+      : agy.signedIn === false ? "agy isn't signed in: open a terminal, run agy once and sign in with Google"
+      : (agy.usage ? `Ready. ${agy.usage}` : `Found at ${agy.path}`) + problem;
   }
   // What this laptop can do (GET /caps, laptop/platforms): rows for missing features are dimmed and say so.
   const CAP_NEEDS = { ringGpu: "gpu", mediaCard: "media", trackToasts: "nowPlaying", tabViz: "visualizer", typingScene: "typingRate",

@@ -326,11 +326,42 @@ again after you add a phone and when you switch start-at-login off.
    again and restarts Chip; your settings, Chip's ssh key, saved phones and the start-at-login choice stay.
 3. Linux: run `laptop/install.sh` again. It only rewrites the service and keeps your settings, key and phones.
 
+## Commands Chip doesn't know
+
+Spoken commands on the tablet/Deck that Chip doesn't recognise (*"it's too loud"*, *"put on some Spotify"*) can be
+handed to an AI, which picks the closest command Chip knows (or answers a question in a sentence). Chip then runs
+that command itself, once. Both helpers are off by default and live under **Dictation > Commands Chip doesn't know**
+in the dashboard; simple commands Chip already knows never go to either of them.
+
+- **Ollama** (offline): run [Ollama](https://ollama.com) on the laptop with a model pulled (`ollama pull llama3.2`).
+- **Antigravity CLI** (`agy`, Google): uses your Google account's Antigravity quota instead of a Gemini API key, so it
+  doesn't touch an AI Studio key's limits. If both are on, Ollama is asked first.
+
+### Antigravity CLI (agy)
+
+1. Install it ([Google's guide](https://antigravity.google/docs/getting-started/)):
+   - Windows (PowerShell): `irm https://antigravity.google/cli/install.ps1 | iex` (puts `agy.exe` in `%LOCALAPPDATA%\agy\bin`)
+   - macOS / Linux: `curl -fsSL https://antigravity.google/cli/install.sh | bash` (puts `agy` in `~/.local/bin`)
+2. Open a new terminal, run `agy` once and sign in with Google in the browser. `agy usage` shows your quota.
+3. Dashboard: **Dictation > Commands Chip doesn't know > Ask Antigravity (agy)**. The row under it says whether Chip
+   found agy and whether it is signed in. Chip looks on PATH and in the install folders above; set the environment
+   variable `CHIP_AGY` to agy's full path if it lives elsewhere. A model other than agy's default can be set as
+   `"agyModel"` in `~/.config/deskbuddy/settings.json` (names from `agy models`).
+
+How Chip uses it: it runs the installed, unmodified `agy -p` (headless mode, which
+[Antigravity's FAQ](https://antigravity.google/docs/faq/) allows) with the words you said, in an empty folder of Chip's,
+with all of agy's tools denied for that run (no commands, files, web or MCP). agy only picks a command from Chip's list;
+Chip does it. Chip never reads agy's login. If agy isn't signed in, Chip says so at once instead of waiting; if the
+quota is used up, Chip says so and stops asking for 10 minutes; after 30 seconds it gives up.
+What you said is sent to Google, like any agy prompt. agy starts a new run for every command, so expect a few seconds
+per command, more than Chip's own matching.
+
 ## Privacy and security
 
 - **Nothing leaves your home network** except weather/air-quality lookups (Open-Meteo, by city coordinates), the daily
   update check (one anonymous request to GitHub; switch it off on the About page) and, only if you choose the cloud
-  dictation engine, the audio clip to that provider.
+  dictation engine, the audio clip to that provider, or, only if you switch on **Ask Antigravity (agy)**, the words
+  of spoken commands Chip doesn't know, to Google through agy.
 - **The link** is ssh with keys only: the laptop opens one tunnel to Termux's sshd (port 8022) and pins the phone's
   host key, so another device can't pretend to be your phone, even if it takes over its IP address. Passwords,
   agent/X11 forwarding and port forwards into the phone are switched off in the phone's sshd config.

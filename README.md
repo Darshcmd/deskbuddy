@@ -46,7 +46,7 @@ Put three fingers on the screen, or tap the corner icon, and it is a display for
 
 > *"Open calculator."* · *"Mute."* · *"Set brightness to 40."* · *"Set a timer for 5 minutes."* · *"Add buy milk to my list."* · *"Be grumpy."* · *"Tell me a joke."*
 
-Speech is understood on the Mac, offline. The jokes are also offline, which explains them.
+Speech is understood on the Mac, offline. The jokes are also offline, which explains them. Phrases it doesn't know (*"it's too loud"*, *"put on some Spotify"*) can go to a local AI: run [Ollama](https://ollama.com) on the laptop and switch on **Dictation > Commands Chip doesn't know** in the dashboard. Still offline. Or let Google's [Antigravity CLI](docs/CHIP.md#antigravity-cli-agy) (`agy`) pick, on your Google account's quota.
 
 ### Types what you say
 
