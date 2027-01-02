@@ -165,7 +165,7 @@
   };
   const find = (said, names) => Object.keys(names).find((k) => k && (names[k].toLowerCase() === said || k.toLowerCase() === said.replace(/ /g, "")));
   const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, half: 0.5 };
-  async function ask(text) {
+  async function ask(text, again) {
     B.wakeFor(25000);
     const s = text.toLowerCase().replace(/[^\w\s.:'-]/g, "").replace(/[.]$/, "").replace(/^(?:hey |ok |okay )?(?:desk ?)?buddy /, "").replace(/^(please|can you|could you) /, "").replace(/ please$/, "").trim(); let m;
     const time = new Date(), hhmm = (d) => d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -203,8 +203,9 @@
     if (/^(hi|hello|hey|good (morning|evening|afternoon|night))\b/.test(s)) { play("cheer"); return talkBack("Hello!"); }
     if (/\bthank/.test(s)) { play("hearts"); return talkBack("Any time!"); }
     if (/\b(i love you|good (boy|girl|job)|well done)\b/.test(s)) return void play("heartbeat");
-    const r = await mac("/deck/ask", { text: s });
+    const r = await mac("/deck/ask", again ? { text: s, ai: false } : { text: s });
     if (r && r.reply) { B.express("happy", 2500); return talkBack(r.reply); }
+    if (r && r.retry && !again) return ask(r.retry, true);  // the laptop's local AI said what you meant: a timer, a note...
     play("question"); talkBack(r ? `I can't do "${text}" yet` : "I can't reach the Mac");
   }
   setInterval(() => {
