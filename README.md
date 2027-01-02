@@ -48,6 +48,8 @@ Put three fingers on the screen, or tap the corner icon, and it is a display for
 
 Speech is understood on the Mac, offline. The jokes are also offline, which explains them.
 
+On a phone running Chip in Chrome (Termux, no tablet app), tap **Speak** in the Deck, talk, and tap it again: the phone's own dictation engine (phone, laptop or cloud, as set on the dashboard) hears it.
+
 ### Types what you say
 
 Hold its face with two fingers, talk for up to a minute, let go: the words land in whatever window is in front on the Mac. Slide away to cancel.
